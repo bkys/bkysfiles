@@ -1,0 +1,7 @@
+/target
+*.exe
+*.zip
+dist/
+.vscode/
+.idea/
+Thumbs.db
