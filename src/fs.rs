@@ -226,3 +226,13 @@ pub fn is_text_ext(ext: &str) -> bool {
             | "go" | "sh" | "bat" | "ps1" | "sql" | "conf" | "cfg"
     )
 }
+
+pub fn is_image_ext(ext: &str) -> bool {
+    matches!(ext, "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "ico")
+}
+
+pub fn stamp_time(t: Option<SystemTime>) -> u64 {
+    t.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}

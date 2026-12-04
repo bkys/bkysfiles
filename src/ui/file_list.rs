@@ -209,6 +209,7 @@ impl BkysApp {
         let n = self.tabs[i].visible.len();
         let tab = &self.tabs[i];
         let icons = &mut self.icons;
+        let thumbs = &mut self.thumbs;
         let cell_w = 108.0;
         let cell_h = 98.0;
         let cols = ((ui.available_width() / cell_w).floor() as usize).max(1);
@@ -245,10 +246,31 @@ impl BkysApp {
                                 );
                             }
 
-                            if let Some(tex) = icons.icon(&ctx, e.is_dir, &e.ext) {
+                            let is_img = !e.is_dir
+                                && e.size <= 20 * 1024 * 1024
+                                && fs::is_image_ext(&e.ext);
+                            let tex = if is_img {
+                                thumbs
+                                    .get(&ctx, &e.path, fs::stamp_time(e.modified))
+                                    .or_else(|| icons.icon(&ctx, false, &e.ext))
+                            } else {
+                                icons.icon(&ctx, e.is_dir, &e.ext)
+                            };
+                            if let Some(tex) = tex {
+                                let box_size = if is_img {
+                                    egui::vec2(64.0, 64.0)
+                                } else {
+                                    egui::vec2(48.0, 48.0)
+                                };
+                                let src = egui::vec2(tex.size()[0] as f32, tex.size()[1] as f32);
+                                let fit = if src.x > 0.0 && src.y > 0.0 {
+                                    (box_size.x / src.x).min(box_size.y / src.y)
+                                } else {
+                                    1.0
+                                };
                                 let icon_rect = egui::Rect::from_center_size(
-                                    rect.center_top() + egui::vec2(0.0, 32.0),
-                                    egui::vec2(48.0, 48.0),
+                                    rect.center_top() + egui::vec2(0.0, 36.0),
+                                    src * fit,
                                 );
                                 ui.painter().image(
                                     tex.id(),

@@ -91,6 +91,91 @@ pub struct PreviewState {
     pub error: Option<String>,
 }
 
+#[derive(Default)]
+pub struct ThumbCache {
+    map: std::collections::HashMap<PathBuf, (u64, egui::TextureHandle)>,
+    pending: std::collections::HashSet<PathBuf>,
+    failed: std::collections::HashSet<PathBuf>,
+    rx: Option<Receiver<(PathBuf, u64, egui::ColorImage)>>,
+    tx: Option<mpsc::Sender<(PathBuf, u64, egui::ColorImage)>>,
+}
+
+impl ThumbCache {
+    pub fn poll(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.rx else {
+            return;
+        };
+        loop {
+            match rx.try_recv() {
+                Ok((path, stamp, img)) => {
+                    self.pending.remove(&path);
+                    if img.size == [0, 0] {
+                        self.failed.insert(path);
+                        continue;
+                    }
+                    let tex = ctx.load_texture(
+                        format!("thumb:{}", path.display()),
+                        img,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    if self.map.len() > 300 {
+                        self.map.clear();
+                    }
+                    self.map.insert(path, (stamp, tex));
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.rx = None;
+                    break;
+                }
+            }
+        }
+    }
+
+    pub fn get(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+        stamp: u64,
+    ) -> Option<egui::TextureHandle> {
+        if let Some((s, t)) = self.map.get(path) {
+            if *s == stamp {
+                return Some(t.clone());
+            }
+        }
+        if self.failed.contains(path) || self.pending.contains(path) {
+            return None;
+        }
+        if self.tx.is_none() {
+            let (tx, rx) = mpsc::channel();
+            self.tx = Some(tx);
+            self.rx = Some(rx);
+        }
+        let Some(tx) = self.tx.clone() else {
+            return None;
+        };
+        self.pending.insert(path.to_path_buf());
+        let p = path.to_path_buf();
+        let ctx2 = ctx.clone();
+        std::thread::spawn(move || {
+            let img = image::open(&p)
+                .map(|img| {
+                    let thumb = img.thumbnail(96, 96);
+                    let rgba = thumb.to_rgba8();
+                    let (w, h) = rgba.dimensions();
+                    egui::ColorImage::from_rgba_unmultiplied(
+                        [w as usize, h as usize],
+                        rgba.as_raw(),
+                    )
+                })
+                .unwrap_or_else(|_| egui::ColorImage::new([0, 0], egui::Color32::TRANSPARENT));
+            let _ = tx.send((p, stamp, img));
+            ctx2.request_repaint();
+        });
+        None
+    }
+}
+
 pub struct BkysApp {
     pub tabs: Vec<Tab>,
     pub active: usize,
@@ -107,6 +192,7 @@ pub struct BkysApp {
     pub clipboard: Option<Clipboard>,
     pub dialog: Option<Dialog>,
     pub preview: PreviewState,
+    pub thumbs: ThumbCache,
     pub status_msg: Option<String>,
     pub show_about: bool,
     pub op_rx: Option<Receiver<String>>,
@@ -179,6 +265,7 @@ impl BkysApp {
             clipboard: None,
             dialog: None,
             preview: PreviewState::default(),
+            thumbs: ThumbCache::default(),
             status_msg: None,
             show_about: false,
             op_rx: None,
@@ -1260,6 +1347,7 @@ impl eframe::App for BkysApp {
         self.poll_tasks();
         self.refresh_drives_if_needed();
         self.check_dir_change();
+        self.thumbs.poll(ctx);
         #[cfg(debug_assertions)]
         self.run_test_script(ctx);
         #[cfg(debug_assertions)]
