@@ -78,6 +78,45 @@ impl IconCache {
         self.map.insert(key, tex.clone());
         Some(tex)
     }
+
+    pub fn icon_for_path(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+        is_dir: bool,
+    ) -> Option<TextureHandle> {
+        let key = format!("p:{}", path.display());
+        if let Some(t) = self.map.get(&key) {
+            return Some(t.clone());
+        }
+        let (w, h, rgba) = icon_path_rgba(path, is_dir)?;
+        let img = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
+        let tex = ctx.load_texture(key.clone(), img, egui::TextureOptions::LINEAR);
+        self.map.insert(key, tex.clone());
+        Some(tex)
+    }
+}
+
+fn icon_path_rgba(path: &Path, is_dir: bool) -> Option<(usize, usize, Vec<u8>)> {
+    unsafe {
+        let wide = to_wide(&path.to_string_lossy());
+        let mut info: SHFILEINFOW = std::mem::zeroed();
+        let flags = SHGFI_ICON | SHGFI_LARGEICON;
+        let r = SHGetFileInfoW(
+            wide.as_ptr(),
+            0,
+            &mut info,
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            flags,
+        );
+        if r == 0 || info.hIcon.is_null() {
+            return icon_rgba(is_dir, "");
+        }
+        let hicon = info.hIcon;
+        let result = hicon_to_rgba(hicon);
+        DestroyIcon(hicon);
+        result.or_else(|| icon_rgba(is_dir, ""))
+    }
 }
 
 fn icon_rgba(is_dir: bool, ext: &str) -> Option<(usize, usize, Vec<u8>)> {

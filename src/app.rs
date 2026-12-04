@@ -48,6 +48,7 @@ pub enum Act {
     About,
     ClearFilter,
     FocusFilter,
+    EditPath,
     StartSearch,
     ExitSearch,
 }
@@ -189,6 +190,9 @@ pub struct BkysApp {
     last_drives_refresh: Instant,
     pub icons: IconCache,
     pub path_edit: String,
+    pub path_editing: bool,
+    pub path_focus: bool,
+    pub search_input: String,
     pub clipboard: Option<Clipboard>,
     pub dialog: Option<Dialog>,
     pub preview: PreviewState,
@@ -221,17 +225,7 @@ impl BkysApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         install_fonts(&cc.egui_ctx);
         let cfg = config::load();
-
-        let mut style = (*cc.egui_ctx.style()).clone();
-        style.spacing.item_spacing = egui::vec2(6.0, 4.0);
-        style.spacing.button_padding = egui::vec2(8.0, 3.0);
-        style.visuals = if cfg.dark {
-            egui::Visuals::dark()
-        } else {
-            egui::Visuals::light()
-        };
-        style.visuals.window_rounding = egui::Rounding::same(6.0);
-        cc.egui_ctx.set_style(style);
+        crate::ui::theme::apply(&cc.egui_ctx, cfg.dark);
 
         let mut paths: Vec<PathBuf> = cfg
             .last_tabs
@@ -262,6 +256,9 @@ impl BkysApp {
             last_drives_refresh: Instant::now(),
             icons: IconCache::new(),
             path_edit: String::new(),
+            path_editing: false,
+            path_focus: false,
+            search_input: String::new(),
             clipboard: None,
             dialog: None,
             preview: PreviewState::default(),
@@ -373,6 +370,8 @@ impl BkysApp {
         }
         self.load_tab(i);
         self.path_edit = p.display().to_string();
+        self.path_editing = false;
+        self.search_input.clear();
         self.status_msg = None;
         self.save_config();
     }
@@ -392,6 +391,8 @@ impl BkysApp {
         }
         self.load_tab(i);
         self.path_edit = self.tabs[i].path.display().to_string();
+        self.path_editing = false;
+        self.search_input.clear();
         self.save_config();
     }
 
@@ -410,6 +411,8 @@ impl BkysApp {
         }
         self.load_tab(i);
         self.path_edit = self.tabs[i].path.display().to_string();
+        self.path_editing = false;
+        self.search_input.clear();
         self.save_config();
     }
 
@@ -529,6 +532,8 @@ impl BkysApp {
         t.filter.clear();
         t.selection.clear();
         t.rebuild_visible();
+        self.search_input.clear();
+        self.path_editing = false;
     }
 
     // ------------------------------------------------------------ file operations
@@ -614,8 +619,11 @@ impl BkysApp {
         let i = self.active;
         let query = self.tabs[i].filter.trim().to_string();
         if query.is_empty() {
-            self.status_msg = Some("请先在筛选框输入搜索关键字".to_string());
+            self.status_msg = Some("请先在搜索框输入关键字".to_string());
             return;
+        }
+        if self.search_input.trim() != query {
+            self.search_input = query.clone();
         }
         self.cancel_search();
         let root = self.tabs[i].path.clone();
@@ -654,6 +662,8 @@ impl BkysApp {
     fn exit_search(&mut self) {
         self.cancel_search();
         let i = self.active;
+        self.tabs[i].filter.clear();
+        self.search_input.clear();
         self.load_tab(i);
         self.status_msg = Some("已退出搜索".to_string());
     }
@@ -1028,6 +1038,8 @@ impl BkysApp {
                     }
                     self.active = i;
                     self.path_edit = self.tabs[i].path.display().to_string();
+                    self.path_editing = false;
+                    self.search_input = self.tabs[i].filter.clone();
                     self.disk_info = shell::disk_space(&self.tabs[i].path);
                     self.save_config();
                 }
@@ -1041,11 +1053,7 @@ impl BkysApp {
             }
             Act::ToggleDark => {
                 self.dark = !self.dark;
-                ctx.set_visuals(if self.dark {
-                    egui::Visuals::dark()
-                } else {
-                    egui::Visuals::light()
-                });
+                crate::ui::theme::apply(ctx, self.dark);
                 self.save_config();
             }
             Act::About => {
@@ -1054,6 +1062,11 @@ impl BkysApp {
             Act::ClearFilter => self.clear_filter(),
             Act::FocusFilter => {
                 self.filter_focus = true;
+            }
+            Act::EditPath => {
+                self.path_edit = self.tabs[self.active].path.display().to_string();
+                self.path_editing = true;
+                self.path_focus = true;
             }
             Act::StartSearch => self.start_search(ctx),
             Act::ExitSearch => self.exit_search(),
@@ -1115,6 +1128,9 @@ impl BkysApp {
         }
         if ctrl && !shift && keys(egui::Key::F) {
             acts.push(Act::FocusFilter);
+        }
+        if ctrl && keys(egui::Key::L) {
+            acts.push(Act::EditPath);
         }
         if ctrl && keys(egui::Key::P) {
             acts.push(Act::TogglePreview);
@@ -1206,10 +1222,12 @@ impl BkysApp {
                         }
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            if ui.button("确定").clicked() {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            let p = crate::ui::theme::palette(self.dark);
+                            if crate::ui::theme::primary_button(ui, p, "确定").clicked() {
                                 outcome = Some(true);
                             }
-                            if ui.button("取消").clicked() {
+                            if crate::ui::theme::secondary_button(ui, p, "取消").clicked() {
                                 outcome = Some(false);
                             }
                         });
@@ -1240,10 +1258,13 @@ impl BkysApp {
                         });
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            if ui.button("删除").clicked() {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            let p = crate::ui::theme::palette(self.dark);
+                            let label = if *permanent { "永久删除" } else { "删除" };
+                            if crate::ui::theme::primary_button(ui, p, label).clicked() {
                                 outcome = Some(true);
                             }
-                            if ui.button("取消").clicked() {
+                            if crate::ui::theme::secondary_button(ui, p, "取消").clicked() {
                                 outcome = Some(false);
                             }
                         });
@@ -1309,6 +1330,10 @@ impl BkysApp {
     }
 }
 
+fn theme_palette(dark: bool) -> crate::ui::theme::Palette {
+    crate::ui::theme::palette(dark)
+}
+
 fn default_home() -> PathBuf {
     std::env::var_os("USERPROFILE")
         .map(PathBuf::from)
@@ -1319,6 +1344,7 @@ fn default_home() -> PathBuf {
 fn install_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     for path in [
+        "C:\\Windows\\Fonts\\msyh.ttc",
         "C:\\Windows\\Fonts\\simhei.ttf",
         "C:\\Windows\\Fonts\\Deng.ttf",
     ] {
@@ -1358,35 +1384,97 @@ impl eframe::App for BkysApp {
             acts.extend(self.shortcut_acts(ctx));
         }
 
-        egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
-            self.ui_toolbar(ui, &mut acts);
-        });
-        egui::TopBottomPanel::top("tabs").show(ctx, |ui| {
-            self.ui_tabs(ui, &mut acts);
-        });
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            self.ui_status(ui);
-        });
+        egui::TopBottomPanel::top("tabs")
+            .frame(
+                egui::Frame::none()
+                    .fill(theme_palette(self.dark).bg)
+                    .inner_margin(egui::Margin {
+                        left: 8.0,
+                        right: 8.0,
+                        top: 6.0,
+                        bottom: 0.0,
+                    }),
+            )
+            .show(ctx, |ui| {
+                self.ui_tabs(ui, &mut acts);
+            });
+        egui::TopBottomPanel::top("favorites")
+            .frame(
+                egui::Frame::none()
+                    .fill(theme_palette(self.dark).panel)
+                    .inner_margin(egui::Margin::symmetric(10.0, 3.0)),
+            )
+            .show(ctx, |ui| {
+                self.ui_favorites_bar(ui, &mut acts);
+            });
+        egui::TopBottomPanel::top("actions")
+            .frame(
+                egui::Frame::none()
+                    .fill(theme_palette(self.dark).panel)
+                    .inner_margin(egui::Margin::symmetric(10.0, 6.0)),
+            )
+            .show(ctx, |ui| {
+                self.ui_action_bar(ui, &mut acts);
+            });
+        egui::TopBottomPanel::top("nav")
+            .frame(
+                egui::Frame::none()
+                    .fill(theme_palette(self.dark).panel)
+                    .inner_margin(egui::Margin {
+                        left: 10.0,
+                        right: 10.0,
+                        top: 0.0,
+                        bottom: 8.0,
+                    }),
+            )
+            .show(ctx, |ui| {
+                self.ui_nav_bar(ui, &mut acts);
+            });
+        egui::TopBottomPanel::bottom("status")
+            .frame(
+                egui::Frame::none()
+                    .fill(theme_palette(self.dark).header)
+                    .inner_margin(egui::Margin::symmetric(12.0, 3.0)),
+            )
+            .show(ctx, |ui| {
+                self.ui_status(ui);
+            });
         if self.show_preview {
             egui::SidePanel::right("preview")
-                .resizable(true)
+                .resizable(false)
                 .default_width(300.0)
-                .min_width(200.0)
+                .min_width(220.0)
+                .frame(
+                    egui::Frame::none()
+                        .fill(theme_palette(self.dark).panel)
+                        .inner_margin(egui::Margin::symmetric(12.0, 10.0)),
+                )
                 .show(ctx, |ui| {
                     self.ui_preview(ui);
                 });
         }
         egui::SidePanel::left("sidebar")
-            .resizable(true)
+            .resizable(false)
             .default_width(200.0)
-            .min_width(140.0)
+            .min_width(150.0)
             .max_width(360.0)
+            .frame(
+                egui::Frame::none()
+                    .fill(theme_palette(self.dark).panel)
+                    .inner_margin(egui::Margin::symmetric(8.0, 6.0)),
+            )
             .show(ctx, |ui| {
                 self.ui_sidebar(ui, &mut acts);
             });
-        egui::CentralPanel::default().show(ctx, |ui| {
-            self.ui_file_list(ui, &mut acts);
-        });
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::none()
+                    .fill(theme_palette(self.dark).panel)
+                    .inner_margin(egui::Margin::ZERO),
+            )
+            .show(ctx, |ui| {
+                self.ui_file_list(ui, &mut acts);
+            });
 
         for act in acts {
             self.handle(ctx, act);
@@ -1517,6 +1605,9 @@ impl BkysApp {
                 }
             }
             "selectall" => self.select_all(),
+            "clearfilter" => self.handle(ctx, Act::ClearFilter),
+            "editpath" => self.handle(ctx, Act::EditPath),
+            "dark" => self.handle(ctx, Act::ToggleDark),
             "rename" => self.handle(ctx, Act::Rename),
             "newfolder" => self.handle(ctx, Act::NewFolder),
             "delete" => self.handle(ctx, Act::Delete { permanent: false }),
