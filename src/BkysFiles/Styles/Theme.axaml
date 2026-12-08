@@ -396,9 +396,20 @@
   <Style Selector="TextBox.search">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="Padding" Value="4,0" />
     <Setter Property="FontSize" Value="12" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <!-- 列表内联重命名输入框 -->
+  <Style Selector="TextBox.inlineRename">
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Height" Value="22" />
     <Setter Property="MinHeight" Value="22" />
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
@@ -417,8 +428,10 @@
   <Style Selector="TextBox.pathEdit">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="Padding" Value="6,0" />
     <Setter Property="FontSize" Value="12" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="MinHeight" Value="24" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 

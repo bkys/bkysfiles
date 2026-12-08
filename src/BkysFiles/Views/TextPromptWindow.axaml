@@ -18,7 +18,9 @@
              Grid.Row="1"
              Margin="0,12,0,0"
              Height="34"
-             FontSize="13" />
+             FontSize="13"
+             Padding="9,0"
+             VerticalContentAlignment="Center" />
 
     <TextBlock x:Name="ErrorText"
                Grid.Row="2"
@@ -36,11 +38,17 @@
               Content="取消"
               Width="82"
               Height="32"
+              Padding="0,0,0,2"
+              HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center"
               Click="OnCancelClick" />
       <Button x:Name="OkButton"
               Content="确定"
               Width="82"
               Height="32"
+              Padding="0,0,0,2"
+              HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center"
               Classes="accent"
               Click="OnOkClick" />
     </StackPanel>

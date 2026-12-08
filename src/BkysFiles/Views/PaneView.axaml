@@ -286,6 +286,35 @@
         </Border>
 
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+          <Button Classes="icon"
+                  Content="&#xE8C6;"
+                  FontSize="12"
+                  Command="{Binding ActiveTab.CutCommand}"
+                  IsEnabled="{Binding ActiveTab.HasSelection}"
+                  ToolTip.Tip="剪切 (Ctrl+X)" />
+          <Button Classes="icon"
+                  Content="&#xE8C8;"
+                  FontSize="12"
+                  Command="{Binding ActiveTab.CopyCommand}"
+                  IsEnabled="{Binding ActiveTab.HasSelection}"
+                  ToolTip.Tip="复制 (Ctrl+C)" />
+          <Button Classes="icon"
+                  Content="&#xE77F;"
+                  FontSize="12"
+                  Command="{Binding ActiveTab.PasteCommand}"
+                  IsEnabled="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CanPaste}"
+                  ToolTip.Tip="粘贴 (Ctrl+V)" />
+          <Button Classes="icon"
+                  Content="&#xE74D;"
+                  FontSize="12"
+                  Command="{Binding ActiveTab.DeleteCommand}"
+                  IsEnabled="{Binding ActiveTab.HasSelection}"
+                  ToolTip.Tip="删除到回收站 (Delete)" />
+          <Border Width="1"
+                  Height="16"
+                  Margin="4,0"
+                  Background="{DynamicResource DividerBrush}"
+                  VerticalAlignment="Center" />
           <Button x:Name="SearchButton"
                   Classes="icon"
                   Content="&#xE721;"
@@ -407,8 +436,18 @@
                               Margin="2,0,8,0"
                               VerticalAlignment="Center"
                               Spacing="2">
-                    <TextBlock Text="{Binding Name}"
-                               TextTrimming="CharacterEllipsis" />
+                    <Grid>
+                      <TextBlock Text="{Binding Name}"
+                                 TextTrimming="CharacterEllipsis"
+                                 IsVisible="{Binding !IsRenaming}" />
+                      <TextBox x:Name="InlineRenameBox"
+                               Classes="inlineRename"
+                               Text="{Binding RenameText, Mode=TwoWay}"
+                               IsVisible="{Binding IsRenaming}"
+                               AttachedToVisualTree="OnInlineRenameAttached"
+                               KeyDown="OnInlineRenameKeyDown"
+                               LostFocus="OnInlineRenameLostFocus" />
+                    </Grid>
                     <StackPanel Spacing="2" IsVisible="{Binding IsDrive}">
                       <ProgressBar Classes="capacity"
                                    Classes.low="{Binding IsLowSpace}"
@@ -480,7 +519,7 @@
                   <Button Classes="link"
                           Content="计算大小"
                           IsVisible="{Binding ShowSizeAction}"
-                          PointerPressed="OnCalculateSizePointerPressed"
+                          Click="OnCalculateSizeClick"
                           ToolTip.Tip="计算该文件夹的总大小；Ctrl+点击计算当前窗口全部文件夹" />
                 </StackPanel>
               </DataTemplate>
@@ -575,6 +614,18 @@
                    IsIndeterminate="True"
                    VerticalAlignment="Top"
                    IsVisible="{Binding ActiveTab.IsLoading}" />
+
+      <!-- 拖动框选覆盖层 -->
+      <Canvas x:Name="MarqueeCanvas"
+              IsHitTestVisible="False"
+              ClipToBounds="True">
+        <Border x:Name="MarqueeRect"
+                Background="#332E7FF0"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1"
+                CornerRadius="2"
+                IsVisible="False" />
+      </Canvas>
     </Grid>
 
   </Grid>

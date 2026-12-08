@@ -51,6 +51,12 @@ public partial class App : Application
                 Avalonia.Threading.Dispatcher.UIThread.Post(
                     window.FocusActivePane,
                     Avalonia.Threading.DispatcherPriority.Background);
+
+                if (!background)
+                {
+                    // 启动后自动检查 GitHub 发布页更新
+                    _ = viewModel.CheckForUpdatesOnStartupAsync();
+                }
             };
 
             if (ShellIntegrationService.IsWinEEnabled())

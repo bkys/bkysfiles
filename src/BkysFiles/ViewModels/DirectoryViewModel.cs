@@ -75,7 +75,14 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
     private int _itemCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelection))]
     private int _selectedCount;
+
+    /// <summary>当前是否选中文件或文件夹。</summary>
+    public bool HasSelection => SelectedCount > 0;
+
+    /// <summary>请求在文件列表中开始内联重命名（由视图负责选中并滚动）。</summary>
+    public event Action<FileItem>? RenameRequested;
 
     [ObservableProperty]
     private string _selectionSummary = string.Empty;
@@ -722,21 +729,12 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var name = await DialogService.PromptAsync("新建文件夹", "输入文件夹名称", "新建文件夹");
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-        {
-            _reportStatus("文件夹名称包含非法字符");
-            return;
-        }
-
         try
         {
-            var target = FileOperations.GetUniquePath(Path.Combine(CurrentPath, name.Trim()), isDirectory: true);
+            var target = FileOperations.GetUniquePath(Path.Combine(CurrentPath, "新建文件夹"), isDirectory: true);
             Directory.CreateDirectory(target);
-            _reportStatus($"已创建文件夹：{Path.GetFileName(target)}");
             await RefreshAsync();
+            StartInlineRename(target);
         }
         catch (Exception ex)
         {
@@ -744,7 +742,7 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>新建常用类型的空文件（.zip 为空压缩包）。</summary>
+    /// <summary>新建常用类型的空文件（.zip 为空压缩包），创建后直接进入名称编辑。</summary>
     public async Task NewFileAsync(string extension, string defaultName)
     {
         if (IsMyComputer)
@@ -755,28 +753,76 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
 
         if (!extension.StartsWith('.')) extension = "." + extension;
 
-        var name = await DialogService.PromptAsync("新建文件", "输入文件名", defaultName);
-        if (string.IsNullOrWhiteSpace(name)) return;
-
-        name = name.Trim();
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-        {
-            _reportStatus("文件名包含非法字符");
-            return;
-        }
-
-        if (!Path.HasExtension(name)) name += extension;
+        var name = Path.HasExtension(defaultName) ? defaultName : defaultName + extension;
 
         try
         {
             var target = FileOperations.GetUniquePath(Path.Combine(CurrentPath, name), isDirectory: false);
-            FileOperations.CreateFile(target, Path.GetExtension(target));
-            _reportStatus($"已创建文件：{Path.GetFileName(target)}");
+            FileOperations.CreateFile(target, extension);
             await RefreshAsync();
+            StartInlineRename(target);
         }
         catch (Exception ex)
         {
             _reportStatus($"新建文件失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>在文件列表中定位新建项，并开始内联重命名。</summary>
+    private void StartInlineRename(string fullPath)
+    {
+        var item = ItemsView?.OfType<FileItem>().FirstOrDefault(candidate =>
+            string.Equals(candidate.FullPath, fullPath, StringComparison.OrdinalIgnoreCase));
+        if (item is null) return;
+
+        item.RenameText = item.Name;
+        item.IsRenaming = true;
+        _reportStatus($"已创建：{item.Name}，请输入名称");
+        RenameRequested?.Invoke(item);
+    }
+
+    /// <summary>当前正在内联重命名的项目。</summary>
+    public FileItem? RenamingItem => ItemsView?.OfType<FileItem>().FirstOrDefault(item => item.IsRenaming);
+
+    /// <summary>提交文件列表中的内联重命名。</summary>
+    public async Task CommitInlineRenameAsync(FileItem item)
+    {
+        if (!item.IsRenaming) return;
+
+        item.IsRenaming = false;
+
+        var name = (item.RenameText ?? string.Empty).Trim();
+        if (name.Length == 0 || string.Equals(name, item.Name, StringComparison.Ordinal)) return;
+
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            _reportStatus("名称包含非法字符");
+            return;
+        }
+
+        var directory = Path.GetDirectoryName(item.FullPath);
+        if (string.IsNullOrEmpty(directory)) return;
+
+        var target = Path.Combine(directory, name);
+        if (string.Equals(target, item.FullPath, StringComparison.OrdinalIgnoreCase)) return;
+
+        try
+        {
+            if (File.Exists(target) || Directory.Exists(target))
+            {
+                _reportStatus("同名文件或文件夹已存在");
+                return;
+            }
+
+            if (item.IsDirectory) Directory.Move(item.FullPath, target);
+            else File.Move(item.FullPath, target);
+
+            _reportStatus("重命名完成");
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _reportStatus($"重命名失败：{ex.Message}");
         }
     }
 

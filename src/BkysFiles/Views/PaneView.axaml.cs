@@ -20,11 +20,23 @@ public partial class PaneView : UserControl
     private bool _dragArmed;
     private bool _dragInProgress;
     private bool _skipBubbleRestore;
+    private bool _calculateAllOnClick;
     private DispatcherTimer? _searchTimer;
+    private PaneViewModel? _renamePane;
+
+    // 拖动框选状态
+    private Point _marqueeStart;
+    private bool _marqueePending;
+    private bool _marqueeActive;
+    private readonly List<FileItem> _marqueeBase = new();
+    private List<FileItem> _marqueeLast = new();
 
     public PaneView()
     {
         InitializeComponent();
+
+        DataContextChanged += OnPaneDataContextChanged;
+        OnPaneDataContextChanged(null, EventArgs.Empty);
 
         AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, OnPointerPressedBubble, RoutingStrategies.Bubble, handledEventsToo: true);
@@ -209,6 +221,24 @@ public partial class PaneView : UserControl
     private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         ActivatePane();
+
+        // 点击内联输入框以外的任意位置时，立即提交正在编辑的名称
+        // 事件源可能是 TextBox 内部的 TextPresenter，因此需要向上查找 TextBox
+        var sourceBox = e.Source as TextBox
+                        ?? (e.Source as Control)?.FindAncestorOfType<TextBox>();
+        if (sourceBox is not { DataContext: FileItem { IsRenaming: true } })
+        {
+            var renaming = Pane?.ActiveTab?.RenamingItem;
+            if (renaming is not null) _ = Pane!.ActiveTab!.CommitInlineRenameAsync(renaming);
+        }
+
+        // 按钮会吞掉 PointerPressed，需在隧道阶段记录 Ctrl 状态
+        var pressedButton = e.Source as Button
+                            ?? (e.Source as Control)?.FindAncestorOfType<Button>();
+        if (pressedButton is { DataContext: FileItem } && pressedButton.Classes.Contains("link"))
+        {
+            _calculateAllOnClick = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        }
     }
 
     private void ActivatePane()
@@ -277,6 +307,78 @@ public partial class PaneView : UserControl
         row.Height = row.DataContext is FileItem { IsDrive: true } ? 48 : 30;
     }
 
+    private void OnPaneDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_renamePane is not null) _renamePane.RenameRequested -= OnRenameRequested;
+
+        _renamePane = Pane;
+        if (_renamePane is not null) _renamePane.RenameRequested += OnRenameRequested;
+    }
+
+    private void OnRenameRequested(FileItem item)
+    {
+        FileGrid.SelectedItem = item;
+        FileGrid.ScrollIntoView(item, null);
+
+        Dispatcher.UIThread.Post(FocusInlineRenameBox, DispatcherPriority.Loaded);
+        Dispatcher.UIThread.Post(FocusInlineRenameBox, DispatcherPriority.Background);
+    }
+
+    private void FocusInlineRenameBox()
+    {
+        foreach (var box in this.GetVisualDescendants().OfType<TextBox>())
+        {
+            if (box.Name != "InlineRenameBox" || !box.IsVisible) continue;
+
+            box.Focus();
+
+            // 与资源管理器一致：文件只选中主文件名，保留扩展名
+            var name = box.Text ?? string.Empty;
+            var extension = Path.GetExtension(name);
+            box.SelectionStart = 0;
+            box.SelectionEnd = string.IsNullOrEmpty(extension) ? name.Length : name.Length - extension.Length;
+            return;
+        }
+    }
+
+    private void OnInlineRenameAttached(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (sender is TextBox { DataContext: FileItem { IsRenaming: true } })
+        {
+            Dispatcher.UIThread.Post(FocusInlineRenameBox, DispatcherPriority.Background);
+        }
+    }
+
+    private async void OnInlineRenameKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not TextBox { DataContext: FileItem item }) return;
+
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await CommitInlineRenameAsync(item);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            item.IsRenaming = false;
+        }
+    }
+
+    private async void OnInlineRenameLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: FileItem item } && item.IsRenaming)
+        {
+            await CommitInlineRenameAsync(item);
+        }
+    }
+
+    private async Task CommitInlineRenameAsync(FileItem item)
+    {
+        if (Pane?.ActiveTab is not { } tab) return;
+        await tab.CommitInlineRenameAsync(item);
+    }
+
     private void OnNewFolderMenuClick(object? sender, RoutedEventArgs e)
     {
         if (Pane?.ActiveTab is { } tab) _ = tab.NewFolderAsync();
@@ -314,14 +416,14 @@ public partial class PaneView : UserControl
         if (MainViewModel is { } viewModel) _ = viewModel.MapNetworkDriveAsync();
     }
 
-    private void OnCalculateSizePointerPressed(object? sender, PointerPressedEventArgs e)
+    private void OnCalculateSizeClick(object? sender, RoutedEventArgs e)
     {
         if (Pane?.ActiveTab is not { } tab) return;
         if (sender is not Control { DataContext: FileItem folder }) return;
-        if (!e.GetCurrentPoint(null).Properties.IsLeftButtonPressed) return;
 
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (_calculateAllOnClick)
         {
+            _calculateAllOnClick = false;
             _ = tab.CalculateAllFolderSizesAsync();
         }
         else
@@ -669,18 +771,40 @@ public partial class PaneView : UserControl
         if (source?.FindAncestorOfType<DataGridColumnHeader>() is not null) return;
         if (source?.FindAncestorOfType<ScrollBar>() is not null) return;
 
-        ClearSelection(control);
+        // 空白处按下：准备拖动框选；带 Ctrl/Shift 时保留原有选择
+        _marqueeStart = e.GetPosition(control);
+        _marqueePending = true;
+        _marqueeActive = false;
+        _marqueeBase.Clear();
+        _marqueeLast.Clear();
 
-        if (Pane is { ActiveTab: { } tab })
+        var additive = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Shift)) != 0;
+        if (additive)
         {
-            tab.UpdateSelection(Array.Empty<FileItem>());
+            if (Pane is { ActiveTab: { } keepTab }) _marqueeBase.AddRange(keepTab.SelectedItems);
+        }
+        else
+        {
+            ClearSelection(control);
+
+            if (Pane is { ActiveTab: { } tab })
+            {
+                tab.UpdateSelection(Array.Empty<FileItem>());
+            }
         }
     }
 
     private async void OnFilesPointerMoved(object? sender, PointerEventArgs e)
     {
-        if (!_dragArmed || _dragInProgress) return;
         if (sender is not Control control) return;
+
+        if (_marqueePending || _marqueeActive)
+        {
+            UpdateMarquee(e, control);
+            return;
+        }
+
+        if (!_dragArmed || _dragInProgress) return;
 
         if (!e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
         {
@@ -718,6 +842,116 @@ public partial class PaneView : UserControl
     private void OnFilesPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
         _dragArmed = false;
+
+        if (_marqueeActive)
+        {
+            e.Pointer.Capture(null);
+        }
+
+        _marqueePending = false;
+        _marqueeActive = false;
+        _marqueeBase.Clear();
+        _marqueeLast.Clear();
+        MarqueeRect.IsVisible = false;
+    }
+
+    /// <summary>更新拖动框选矩形并按相交范围选择项目。</summary>
+    private void UpdateMarquee(PointerEventArgs e, Control control)
+    {
+        if (!e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(control);
+
+        if (!_marqueeActive)
+        {
+            if (Math.Abs(position.X - _marqueeStart.X) < 4 && Math.Abs(position.Y - _marqueeStart.Y) < 4) return;
+
+            _marqueeActive = true;
+            _marqueePending = false;
+            _dragArmed = false;
+            e.Pointer.Capture(control);
+            MarqueeRect.IsVisible = true;
+        }
+
+        var x = Math.Min(_marqueeStart.X, position.X);
+        var y = Math.Min(_marqueeStart.Y, position.Y);
+        var width = Math.Abs(position.X - _marqueeStart.X);
+        var height = Math.Abs(position.Y - _marqueeStart.Y);
+
+        Canvas.SetLeft(MarqueeRect, x);
+        Canvas.SetTop(MarqueeRect, y);
+        MarqueeRect.Width = width;
+        MarqueeRect.Height = height;
+
+        SelectItemsInRect(control, new Rect(x, y, width, height));
+    }
+
+    private void SelectItemsInRect(Control control, Rect rect)
+    {
+        var hits = new List<FileItem>();
+
+        switch (control)
+        {
+            case DataGrid grid:
+                foreach (var row in grid.GetVisualDescendants().OfType<DataGridRow>())
+                {
+                    if (row.DataContext is not FileItem file) continue;
+                    if (row.TranslatePoint(new Point(0, 0), grid) is not { } origin) continue;
+                    if (rect.Intersects(new Rect(origin, row.Bounds.Size))) hits.Add(file);
+                }
+                break;
+
+            case ListBox list:
+                foreach (var item in list.GetVisualDescendants().OfType<ListBoxItem>())
+                {
+                    if (item.DataContext is not FileItem file) continue;
+                    if (item.TranslatePoint(new Point(0, 0), list) is not { } origin) continue;
+                    if (rect.Intersects(new Rect(origin, item.Bounds.Size))) hits.Add(file);
+                }
+                break;
+
+            default:
+                return;
+        }
+
+        if (SameItems(hits, _marqueeLast)) return;
+        _marqueeLast = hits;
+
+        var selected = new HashSet<FileItem>(_marqueeBase);
+        selected.UnionWith(hits);
+
+        // 按列表当前顺序选择，保持与单击选择一致的顺序
+        var itemsView = Pane?.ActiveTab?.ItemsView;
+        var ordered = itemsView is null
+            ? hits
+            : itemsView.OfType<FileItem>().Where(selected.Contains).ToList();
+
+        switch (control)
+        {
+            case DataGrid grid:
+                grid.SelectedItems.Clear();
+                foreach (var file in ordered) grid.SelectedItems.Add(file);
+                break;
+
+            case ListBox list:
+                list.SelectedItems?.Clear();
+                if (list.SelectedItems is null) break;
+                foreach (var file in ordered) list.SelectedItems.Add(file);
+                break;
+        }
+    }
+
+    private static bool SameItems(List<FileItem> left, List<FileItem> right)
+    {
+        if (left.Count != right.Count) return false;
+        for (var index = 0; index < left.Count; index++)
+        {
+            if (!ReferenceEquals(left[index], right[index])) return false;
+        }
+        return true;
     }
 
     private void OnFilesDragOver(object? sender, DragEventArgs e)

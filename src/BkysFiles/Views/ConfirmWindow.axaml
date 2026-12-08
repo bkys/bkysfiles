@@ -28,10 +28,16 @@
       <Button Content="取消"
               Width="82"
               Height="32"
+              Padding="0,0,0,2"
+              HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center"
               Click="OnCancelClick" />
       <Button x:Name="ConfirmButton"
               Width="96"
               Height="32"
+              Padding="0,0,0,2"
+              HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center"
               Classes="accent"
               Click="OnConfirmClick" />
     </StackPanel>

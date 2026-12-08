@@ -23,6 +23,9 @@ public sealed partial class PaneViewModel : ObservableObject
 
     public ObservableCollection<DirectoryViewModel> Tabs { get; } = new();
 
+    /// <summary>转发当前栏标签的内联重命名请求。</summary>
+    public event Action<FileItem>? RenameRequested;
+
     private DirectoryViewModel? _activeTab;
 
     public DirectoryViewModel? ActiveTab
@@ -52,7 +55,7 @@ public sealed partial class PaneViewModel : ObservableObject
 
         foreach (var path in valid)
         {
-            Tabs.Add(new DirectoryViewModel(path, _settings, _reportStatus));
+            Tabs.Add(CreateTab(path));
         }
 
         var index = Math.Clamp(activeIndex, 0, Tabs.Count - 1);
@@ -64,7 +67,7 @@ public sealed partial class PaneViewModel : ObservableObject
 
     public async Task<DirectoryViewModel> AddTabAsync(string path, bool activate = true)
     {
-        var tab = new DirectoryViewModel(path, _settings, _reportStatus);
+        var tab = CreateTab(path);
         Tabs.Add(tab);
 
         if (activate) ActiveTab = tab;
@@ -74,6 +77,13 @@ public sealed partial class PaneViewModel : ObservableObject
     }
 
     public Task NewTabAsync() => AddTabAsync(FileSystemService.MyComputerPath);
+
+    private DirectoryViewModel CreateTab(string path)
+    {
+        var tab = new DirectoryViewModel(path, _settings, _reportStatus);
+        tab.RenameRequested += item => RenameRequested?.Invoke(item);
+        return tab;
+    }
 
     public void CloseTab(DirectoryViewModel? tab)
     {

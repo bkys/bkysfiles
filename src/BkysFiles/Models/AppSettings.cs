@@ -57,4 +57,13 @@ public sealed class AppSettings
     public int RightActiveTab { get; set; }
 
     public int ActivePane { get; set; }
+
+    /// <summary>启动时自动检查 GitHub 发布页更新。</summary>
+    public bool AutoCheckUpdate { get; set; } = true;
+
+    /// <summary>用户选择“不更新此版本”时记录的版本号。</summary>
+    public string SkippedUpdateVersion { get; set; } = string.Empty;
+
+    /// <summary>用户选择“7 天后再提醒”后的下一次提醒时间。</summary>
+    public DateTime? UpdateRemindAfter { get; set; }
 }

@@ -70,6 +70,14 @@ public sealed partial class FileItem : ObservableObject
     /// <summary>大小列显示具体大小文本。</summary>
     public bool ShowComputedSize => !IsCalculatingSize && (!IsDirectory || HasComputedSize);
 
+    /// <summary>是否正在文件列表内联编辑名称。</summary>
+    [ObservableProperty]
+    private bool _isRenaming;
+
+    /// <summary>内联编辑中的名称文本。</summary>
+    [ObservableProperty]
+    private string _renameText = string.Empty;
+
     /// <summary>附加说明（如磁盘可用/总容量）。</summary>
     public string DetailText { get; }
 

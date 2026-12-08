@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using BkysFiles.Models;
 using BkysFiles.Services;
@@ -55,6 +57,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(HasNoNetworkLocations));
         };
 
+        FileClipboard.Changed += () => OnPropertyChanged(nameof(CanPaste));
+
         _autoRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _autoRefreshTimer.Tick += OnAutoRefreshTick;
     }
@@ -75,6 +79,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public ObservableCollection<SidebarItem> NetworkLocations { get; } = new();
 
     public bool HasNoNetworkLocations => NetworkLocations.Count == 0;
+
+    /// <summary>剪贴板中是否有可粘贴的项目。</summary>
+    public bool CanPaste => FileClipboard.HasFiles;
 
     public ObservableCollection<SidebarItem> Drives { get; } = new();
 
@@ -100,6 +107,44 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isStatusVisible;
+
+    // 更新状态
+    private ReleaseInfo? _latestRelease;
+    private string? _downloadedExePath;
+
+    [ObservableProperty]
+    private string _latestVersionText = string.Empty;
+
+    [ObservableProperty]
+    private string _updateStatusText = "尚未检查更新";
+
+    [ObservableProperty]
+    private bool _hasUpdate;
+
+    [ObservableProperty]
+    private bool _isCheckingUpdate;
+
+    [ObservableProperty]
+    private bool _isDownloadingUpdate;
+
+    [ObservableProperty]
+    private double _downloadProgress;
+
+    public string CurrentVersionText => $"v{UpdateService.CurrentVersionText}";
+
+    /// <summary>启动时自动检查更新。</summary>
+    public bool AutoCheckUpdate
+    {
+        get => _settings.AutoCheckUpdate;
+        set
+        {
+            if (_settings.AutoCheckUpdate == value) return;
+
+            _settings.AutoCheckUpdate = value;
+            SettingsService.Save(_settings);
+            OnPropertyChanged();
+        }
+    }
 
     public DirectoryViewModel? ActiveTab => ActivePane?.ActiveTab;
 
@@ -465,6 +510,139 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand]
     private void ToggleHidden() => ShowHidden = !ShowHidden;
+
+    /// <summary>应用启动后自动检查更新，有新版本时弹出提示。</summary>
+    public async Task CheckForUpdatesOnStartupAsync()
+    {
+        if (!_settings.AutoCheckUpdate) return;
+        if (_settings.UpdateRemindAfter is { } remind && DateTime.Now < remind) return;
+
+        try
+        {
+            var release = await UpdateService.GetLatestAsync();
+            if (release is null || !IsNewerVersion(release.Version)) return;
+            if (string.Equals(_settings.SkippedUpdateVersion, release.Tag, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            _latestRelease = release;
+            LatestVersionText = release.Tag;
+            HasUpdate = true;
+            UpdateStatusText = $"发现新版本 {release.Tag}";
+
+            var result = await DialogService.ShowUpdateAsync(CurrentVersionText, release.Tag, release.Notes);
+            switch (result)
+            {
+                case "install":
+                    await InstallUpdateAsync();
+                    break;
+                case "later":
+                    _settings.UpdateRemindAfter = DateTime.Now.AddDays(7);
+                    SettingsService.Save(_settings);
+                    SetStatus("已设置 7 天后再次提醒更新");
+                    break;
+                case "skip":
+                    _settings.SkippedUpdateVersion = release.Tag;
+                    SettingsService.Save(_settings);
+                    SetStatus($"已忽略版本 {release.Tag}");
+                    break;
+            }
+        }
+        catch
+        {
+            // 启动自动检查失败时静默忽略
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckUpdateAsync()
+    {
+        if (IsCheckingUpdate) return;
+
+        IsCheckingUpdate = true;
+        UpdateStatusText = "正在检查更新…";
+        try
+        {
+            var release = await UpdateService.GetLatestAsync();
+            if (release is null)
+            {
+                HasUpdate = false;
+                UpdateStatusText = "检查更新失败，请检查网络连接";
+                return;
+            }
+
+            _latestRelease = release;
+            LatestVersionText = release.Tag;
+
+            if (IsNewerVersion(release.Version))
+            {
+                HasUpdate = true;
+                UpdateStatusText = $"发现新版本 {release.Tag}";
+            }
+            else
+            {
+                HasUpdate = false;
+                UpdateStatusText = "当前已是最新版本";
+            }
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task InstallUpdateAsync()
+    {
+        if (_latestRelease is null)
+        {
+            await CheckUpdateAsync();
+            if (_latestRelease is null || !HasUpdate) return;
+        }
+
+        if (_downloadedExePath is null)
+        {
+            IsDownloadingUpdate = true;
+            DownloadProgress = 0;
+            UpdateStatusText = "正在下载更新…";
+            SetStatus("正在下载更新…");
+
+            try
+            {
+                var progress = new Progress<double>(value => DownloadProgress = value);
+                _downloadedExePath = await UpdateService.DownloadAsync(_latestRelease, progress);
+                DownloadProgress = 100;
+                UpdateStatusText = "更新已下载完成";
+                SetStatus("更新下载完成，等待安装");
+            }
+            catch (Exception ex)
+            {
+                UpdateStatusText = $"下载失败：{ex.Message}";
+                SetStatus($"更新下载失败：{ex.Message}");
+                return;
+            }
+            finally
+            {
+                IsDownloadingUpdate = false;
+            }
+        }
+
+        var confirmed = await DialogService.ConfirmAsync(
+            "安装更新",
+            $"新版本 {_latestRelease.Tag} 已下载完成，是否立即重启并更新？",
+            "立即更新");
+        if (!confirmed)
+        {
+            SetStatus("更新已下载，稍后可点击“立即更新”安装");
+            return;
+        }
+
+        UpdateService.ApplyUpdate(_downloadedExePath);
+        (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+    }
+
+    private static bool IsNewerVersion(Version version) => version > UpdateService.CurrentVersion;
 
     [RelayCommand]
     private void AddFavorite()

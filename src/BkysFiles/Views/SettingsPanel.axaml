@@ -41,6 +41,24 @@
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
 
+    <!-- 设置左侧分类导航 -->
+    <Style Selector="Button.settingsNav">
+      <Setter Property="Theme" Value="{StaticResource StatusButtonTheme}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+      <Setter Property="Padding" Value="11,8" />
+      <Setter Property="FontSize" Value="12.5" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.settingsNav.active">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
     <Style Selector="TextBlock.settingsHeader">
       <Setter Property="FontSize" Value="12.5" />
       <Setter Property="FontWeight" Value="SemiBold" />
@@ -78,7 +96,7 @@
                      FontSize="17"
                      FontWeight="SemiBold"
                      Foreground="{DynamicResource TextPrimaryBrush}" />
-          <TextBlock Text="个性化外观、文件视图、系统集成与快捷键"
+          <TextBlock Text="个性化外观、文件视图、系统集成、快捷键与更新"
                      FontSize="11.5"
                      Foreground="{DynamicResource TextTertiaryBrush}" />
         </StackPanel>
@@ -91,228 +109,316 @@
       </Grid>
     </Border>
 
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-      <StackPanel Margin="22,2,22,22" Spacing="18">
+    <Grid Grid.Row="1" ColumnDefinitions="164,*">
 
-        <!-- 外观 -->
-        <StackPanel Spacing="8">
-          <TextBlock Text="外观" Classes="settingsHeader" />
-          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-            <Button Grid.Column="0"
-                    Classes="segment"
-                    Classes.active="{Binding IsLightTheme}"
-                    Content="浅色"
-                    Command="{Binding SetThemeCommand}"
-                    CommandParameter="Light" />
-            <Button Grid.Column="1"
-                    Classes="segment"
-                    Classes.active="{Binding IsDarkTheme}"
-                    Content="深色"
-                    Command="{Binding SetThemeCommand}"
-                    CommandParameter="Dark" />
-            <Button Grid.Column="2"
-                    Classes="segment"
-                    Classes.active="{Binding IsSystemTheme}"
-                    Content="跟随系统"
-                    Command="{Binding SetThemeCommand}"
-                    CommandParameter="Default" />
-          </Grid>
-        </StackPanel>
-
-        <!-- 文件夹 -->
-        <StackPanel Spacing="8">
-          <TextBlock Text="文件夹" Classes="settingsHeader" />
-          <Border Classes="settingsCard">
-            <StackPanel Spacing="12">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="1">
-                  <TextBlock Text="显示隐藏和系统文件" FontSize="12.5" />
-                  <TextBlock Text="在列表中显示隐藏属性的项目" Classes="settingsHint" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1"
-                              IsChecked="{Binding ShowHidden, Mode=TwoWay}"
-                              OnContent=""
-                              OffContent="" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="1">
-                  <TextBlock Text="自动刷新" FontSize="12.5" />
-                  <TextBlock Text="文件夹内容变化时自动更新列表" Classes="settingsHint" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1"
-                              IsChecked="{Binding AutoRefresh, Mode=TwoWay}"
-                              OnContent=""
-                              OffContent="" />
-              </Grid>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-
-        <!-- 视图 -->
-        <StackPanel Spacing="8">
-          <TextBlock Text="文件视图" Classes="settingsHeader" />
-          <Border Classes="settingsCard">
-            <StackPanel Spacing="12">
-              <TextBlock Text="默认视图" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
-                <Button Grid.Column="0"
-                        Classes="segment"
-                        Classes.active="{Binding IsDetailsMode}"
-                        Content="详细列表"
-                        Command="{Binding SetViewModeCommand}"
-                        CommandParameter="Details" />
-                <Button Grid.Column="1"
-                        Classes="segment"
-                        Classes.active="{Binding IsMediumIconsMode}"
-                        Content="中等图标"
-                        Command="{Binding SetViewModeCommand}"
-                        CommandParameter="Medium" />
-                <Button Grid.Column="2"
-                        Classes="segment"
-                        Classes.active="{Binding IsLargeIconsMode}"
-                        Content="大图标"
-                        Command="{Binding SetViewModeCommand}"
-                        CommandParameter="Large" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="图标视图显示文件大小"
-                           FontSize="12.5"
-                           VerticalAlignment="Center" />
-                <ToggleSwitch Grid.Column="1"
-                              IsChecked="{Binding ShowIconSize, Mode=TwoWay}"
-                              OnContent=""
-                              OffContent="" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="图标视图显示修改日期"
-                           FontSize="12.5"
-                           VerticalAlignment="Center" />
-                <ToggleSwitch Grid.Column="1"
-                              IsChecked="{Binding ShowIconDate, Mode=TwoWay}"
-                              OnContent=""
-                              OffContent="" />
-              </Grid>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-
-        <!-- 鼠标操作 -->
-        <StackPanel Spacing="8">
-          <TextBlock Text="鼠标操作" Classes="settingsHeader" />
-          <Border Classes="settingsCard">
-            <StackPanel Spacing="12">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="1">
-                  <TextBlock Text="双击空白处返回上一级" FontSize="12.5" />
-                  <TextBlock Text="在文件列表空白区域双击即可返回上级目录" Classes="settingsHint" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1"
-                              IsChecked="{Binding DoubleClickBlankUp, Mode=TwoWay}"
-                              OnContent=""
-                              OffContent="" />
-              </Grid>
-              <TextBlock Text="打开方式"
-                         FontSize="12"
-                         Foreground="{DynamicResource TextSecondaryBrush}" />
-              <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                <Button Grid.Column="0"
-                        Classes="segment"
-                        Classes.active="{Binding IsDoubleClickOpen}"
-                        Content="双击打开"
-                        Command="{Binding SetOpenModeCommand}"
-                        CommandParameter="Double" />
-                <Button Grid.Column="1"
-                        Classes="segment"
-                        Classes.active="{Binding IsSingleClickOpen}"
-                        Content="单击打开"
-                        Command="{Binding SetOpenModeCommand}"
-                        CommandParameter="Single" />
-              </Grid>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-
-        <!-- 系统集成 -->
-        <StackPanel Spacing="8">
-          <TextBlock Text="系统集成" Classes="settingsHeader" />
-          <Border Classes="settingsCard">
-            <StackPanel Spacing="12">
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="1">
-                  <TextBlock Text="设为默认文件管理器" FontSize="12.5" />
-                  <TextBlock Text="双击文件夹时用 bkysfiles 打开（写入当前用户注册表）" Classes="settingsHint" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1"
-                              automation:AutomationProperties.Name="设为默认文件管理器"
-                              IsChecked="{Binding IsDefaultFileManagerEnabled, Mode=TwoWay}"
-                              OnContent=""
-                              OffContent="" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="1">
-                  <TextBlock Text="注册 Win+E 快捷键" FontSize="12.5" />
-                  <TextBlock Text="开机自启常驻后台，按 Win+E 唤起 bkysfiles" Classes="settingsHint" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1"
-                              automation:AutomationProperties.Name="注册 Win+E 快捷键"
-                              IsChecked="{Binding IsWinEEnabled, Mode=TwoWay}"
-                              OnContent=""
-                              OffContent="" />
-              </Grid>
-              <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="1">
-                  <TextBlock Text="右键“在 bkysfiles 中打开”" FontSize="12.5" />
-                  <TextBlock Text="为文件夹、磁盘和文件夹空白处添加右键菜单项" Classes="settingsHint" />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1"
-                              automation:AutomationProperties.Name="右键菜单在 bkysfiles 中打开"
-                              IsChecked="{Binding IsContextMenuEnabled, Mode=TwoWay}"
-                              OnContent=""
-                              OffContent="" />
-              </Grid>
-            </StackPanel>
-          </Border>
-        </StackPanel>
-
-        <!-- 快捷键 -->
-        <StackPanel Spacing="8">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="快捷键" Classes="settingsHeader" VerticalAlignment="Center" />
-            <Button Grid.Column="1"
-                    Classes="status"
-                    Content="恢复默认"
-                    FontSize="11"
-                    Command="{Binding ResetShortcutsCommand}" />
-          </Grid>
-          <TextBlock Text="点击快捷键后按下新的组合键，Esc 取消录制。"
-                     Classes="settingsHint" />
-          <ItemsControl ItemsSource="{Binding ShortcutEntries}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <WrapPanel Orientation="Horizontal" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:ShortcutEntryViewModel">
-                <Grid Width="276" ColumnDefinitions="*,Auto" Margin="0,0,8,3">
-                  <TextBlock Text="{Binding Name}"
-                             FontSize="12"
-                             Foreground="{DynamicResource TextSecondaryBrush}"
-                             VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis" />
-                  <Button Grid.Column="1"
-                          Classes="shortcutKey"
-                          Classes.recording="{Binding IsRecording}"
-                          Content="{Binding DisplayGesture}"
-                          Click="OnRecordClick"
-                          ToolTip.Tip="点击后按下新的快捷键" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </StackPanel>
-
+      <!-- 左侧分类导航 -->
+      <StackPanel x:Name="NavPanel" Margin="16,0,6,16" Spacing="2" VerticalAlignment="Top">
+        <Button Classes="settingsNav active" Tag="Appearance" Content="外观" Click="OnSectionClick" />
+        <Button Classes="settingsNav" Tag="Folder" Content="文件夹" Click="OnSectionClick" />
+        <Button Classes="settingsNav" Tag="View" Content="文件视图" Click="OnSectionClick" />
+        <Button Classes="settingsNav" Tag="Mouse" Content="鼠标操作" Click="OnSectionClick" />
+        <Button Classes="settingsNav" Tag="System" Content="系统集成" Click="OnSectionClick" />
+        <Button Classes="settingsNav" Tag="Shortcuts" Content="快捷键" Click="OnSectionClick" />
+        <Button Classes="settingsNav" Tag="About" Content="关于与更新" Click="OnSectionClick" />
       </StackPanel>
-    </ScrollViewer>
+
+      <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="6,2,22,22" Spacing="18">
+
+          <!-- 外观 -->
+          <StackPanel x:Name="SectionAppearance" Spacing="8">
+            <TextBlock Text="外观" Classes="settingsHeader" />
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+              <Button Grid.Column="0"
+                      Classes="segment"
+                      Classes.active="{Binding IsLightTheme}"
+                      Content="浅色"
+                      Command="{Binding SetThemeCommand}"
+                      CommandParameter="Light" />
+              <Button Grid.Column="1"
+                      Classes="segment"
+                      Classes.active="{Binding IsDarkTheme}"
+                      Content="深色"
+                      Command="{Binding SetThemeCommand}"
+                      CommandParameter="Dark" />
+              <Button Grid.Column="2"
+                      Classes="segment"
+                      Classes.active="{Binding IsSystemTheme}"
+                      Content="跟随系统"
+                      Command="{Binding SetThemeCommand}"
+                      CommandParameter="Default" />
+            </Grid>
+          </StackPanel>
+
+          <!-- 文件夹 -->
+          <StackPanel x:Name="SectionFolder" Spacing="8" IsVisible="False">
+            <TextBlock Text="文件夹" Classes="settingsHeader" />
+            <Border Classes="settingsCard">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="显示隐藏和系统文件" FontSize="12.5" />
+                    <TextBlock Text="在列表中显示隐藏属性的项目" Classes="settingsHint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding ShowHidden, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="自动刷新" FontSize="12.5" />
+                    <TextBlock Text="文件夹内容变化时自动更新列表" Classes="settingsHint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding AutoRefresh, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- 视图 -->
+          <StackPanel x:Name="SectionView" Spacing="8" IsVisible="False">
+            <TextBlock Text="文件视图" Classes="settingsHeader" />
+            <Border Classes="settingsCard">
+              <StackPanel Spacing="12">
+                <TextBlock Text="默认视图" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                  <Button Grid.Column="0"
+                          Classes="segment"
+                          Classes.active="{Binding IsDetailsMode}"
+                          Content="详细列表"
+                          Command="{Binding SetViewModeCommand}"
+                          CommandParameter="Details" />
+                  <Button Grid.Column="1"
+                          Classes="segment"
+                          Classes.active="{Binding IsMediumIconsMode}"
+                          Content="中等图标"
+                          Command="{Binding SetViewModeCommand}"
+                          CommandParameter="Medium" />
+                  <Button Grid.Column="2"
+                          Classes="segment"
+                          Classes.active="{Binding IsLargeIconsMode}"
+                          Content="大图标"
+                          Command="{Binding SetViewModeCommand}"
+                          CommandParameter="Large" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="图标视图显示文件大小"
+                             FontSize="12.5"
+                             VerticalAlignment="Center" />
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding ShowIconSize, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="图标视图显示修改日期"
+                             FontSize="12.5"
+                             VerticalAlignment="Center" />
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding ShowIconDate, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- 鼠标操作 -->
+          <StackPanel x:Name="SectionMouse" Spacing="8" IsVisible="False">
+            <TextBlock Text="鼠标操作" Classes="settingsHeader" />
+            <Border Classes="settingsCard">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="双击空白处返回上一级" FontSize="12.5" />
+                    <TextBlock Text="在文件列表空白区域双击即可返回上级目录" Classes="settingsHint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                IsChecked="{Binding DoubleClickBlankUp, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+                <TextBlock Text="打开方式"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                  <Button Grid.Column="0"
+                          Classes="segment"
+                          Classes.active="{Binding IsDoubleClickOpen}"
+                          Content="双击打开"
+                          Command="{Binding SetOpenModeCommand}"
+                          CommandParameter="Double" />
+                  <Button Grid.Column="1"
+                          Classes="segment"
+                          Classes.active="{Binding IsSingleClickOpen}"
+                          Content="单击打开"
+                          Command="{Binding SetOpenModeCommand}"
+                          CommandParameter="Single" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- 系统集成 -->
+          <StackPanel x:Name="SectionSystem" Spacing="8" IsVisible="False">
+            <TextBlock Text="系统集成" Classes="settingsHeader" />
+            <Border Classes="settingsCard">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="设为默认文件管理器" FontSize="12.5" />
+                    <TextBlock Text="双击文件夹时用 bkysfiles 打开（写入当前用户注册表）" Classes="settingsHint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                automation:AutomationProperties.Name="设为默认文件管理器"
+                                IsChecked="{Binding IsDefaultFileManagerEnabled, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="注册 Win+E 快捷键" FontSize="12.5" />
+                    <TextBlock Text="开机自启常驻后台，按 Win+E 唤起 bkysfiles" Classes="settingsHint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                automation:AutomationProperties.Name="注册 Win+E 快捷键"
+                                IsChecked="{Binding IsWinEEnabled, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="右键“在 bkysfiles 中打开”" FontSize="12.5" />
+                    <TextBlock Text="为文件夹、磁盘和文件夹空白处添加右键菜单项" Classes="settingsHint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                automation:AutomationProperties.Name="右键菜单在 bkysfiles 中打开"
+                                IsChecked="{Binding IsContextMenuEnabled, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- 快捷键 -->
+          <StackPanel x:Name="SectionShortcuts" Spacing="8" IsVisible="False">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="快捷键" Classes="settingsHeader" VerticalAlignment="Center" />
+              <Button Grid.Column="1"
+                      Classes="status"
+                      Content="恢复默认"
+                      FontSize="11"
+                      Command="{Binding ResetShortcutsCommand}" />
+            </Grid>
+            <TextBlock Text="点击快捷键后按下新的组合键，Esc 取消录制。"
+                       Classes="settingsHint" />
+            <ItemsControl ItemsSource="{Binding ShortcutEntries}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ShortcutEntryViewModel">
+                  <Grid Width="276" ColumnDefinitions="*,Auto" Margin="0,0,8,3">
+                    <TextBlock Text="{Binding Name}"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="1"
+                            Classes="shortcutKey"
+                            Classes.recording="{Binding IsRecording}"
+                            Content="{Binding DisplayGesture}"
+                            Click="OnRecordClick"
+                            ToolTip.Tip="点击后按下新的快捷键" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- 关于与更新 -->
+          <StackPanel x:Name="SectionAbout" Spacing="8" IsVisible="False">
+            <TextBlock Text="关于与更新" Classes="settingsHeader" />
+            <Border Classes="settingsCard">
+              <StackPanel Spacing="12">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="bkysfiles"
+                             FontSize="15"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource TextPrimaryBrush}" />
+                  <TextBlock Text="轻量文件管理器 · Avalonia 11 · .NET 10" Classes="settingsHint" />
+                </StackPanel>
+
+                <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="1">
+                    <TextBlock Text="启动时自动检查更新" FontSize="12.5" />
+                    <TextBlock Text="从 GitHub 发布页检测新版本" Classes="settingsHint" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                automation:AutomationProperties.Name="启动时自动检查更新"
+                                IsChecked="{Binding AutoCheckUpdate, Mode=TwoWay}"
+                                OnContent=""
+                                OffContent="" />
+                </Grid>
+
+                <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Spacing="3">
+                    <TextBlock Text="{Binding CurrentVersionText, StringFormat='当前版本 {0}'}"
+                               FontSize="12.5"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="{Binding UpdateStatusText}" Classes="settingsHint" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          Height="30"
+                          Padding="14,0"
+                          VerticalAlignment="Center"
+                          HorizontalContentAlignment="Center"
+                          VerticalContentAlignment="Center"
+                          Content="检查更新"
+                          Command="{Binding CheckUpdateCommand}" />
+                </Grid>
+
+                <StackPanel Spacing="7" IsVisible="{Binding HasUpdate}">
+                  <TextBlock Text="{Binding LatestVersionText, StringFormat='新版本 {0}'}"
+                             FontSize="12.5"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource AccentBrush}" />
+                  <Button Content="立即更新"
+                          Height="32"
+                          Width="108"
+                          Padding="0,0,0,2"
+                          HorizontalAlignment="Left"
+                          HorizontalContentAlignment="Center"
+                          VerticalContentAlignment="Center"
+                          Classes="accent"
+                          Command="{Binding InstallUpdateCommand}" />
+                </StackPanel>
+
+                <StackPanel Spacing="5" IsVisible="{Binding IsDownloadingUpdate}">
+                  <ProgressBar Height="6"
+                               Minimum="0"
+                               Maximum="100"
+                               Value="{Binding DownloadProgress}" />
+                  <TextBlock Text="{Binding DownloadProgress, StringFormat='下载进度 {0:F0}%'}"
+                             Classes="settingsHint" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
   </Grid>
 </UserControl>
