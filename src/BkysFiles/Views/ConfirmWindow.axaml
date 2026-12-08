@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BkysFiles.Views.ConfirmWindow"
+        Title="确认"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+  <Grid Margin="22,20,22,18" RowDefinitions="Auto,Auto">
+    <StackPanel Spacing="8">
+      <TextBlock x:Name="TitleText"
+                 FontSize="15"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource TextPrimaryBrush}" />
+      <TextBlock x:Name="MessageText"
+                 FontSize="12.5"
+                 Foreground="{DynamicResource TextSecondaryBrush}"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="1"
+                Margin="0,20,0,0"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button Content="取消"
+              Width="82"
+              Height="32"
+              Click="OnCancelClick" />
+      <Button x:Name="ConfirmButton"
+              Width="96"
+              Height="32"
+              Classes="accent"
+              Click="OnConfirmClick" />
+    </StackPanel>
+  </Grid>
+</Window>

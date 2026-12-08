@@ -1,0 +1,390 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:BkysFiles.ViewModels"
+        xmlns:models="using:BkysFiles.Models"
+        xmlns:views="using:BkysFiles.Views"
+        xmlns:conv="using:Avalonia.Data.Converters"
+        x:Class="BkysFiles.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="bkysfiles"
+        Icon="/Assets/app.ico"
+        Width="1280"
+        Height="760"
+        MinWidth="1020"
+        MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Closing="OnWindowClosing">
+
+  <Grid RowDefinitions="*,Auto">
+
+    <Grid Grid.Row="0" ColumnDefinitions="212,*,Auto">
+
+      <!-- 侧边栏 -->
+      <Border Grid.Column="0"
+              Background="{DynamicResource SidebarBackgroundBrush}"
+              BorderBrush="{DynamicResource DividerBrush}"
+              BorderThickness="0,0,1,0">
+        <Grid Margin="8,12,8,8" RowDefinitions="Auto,*,Auto">
+
+          <StackPanel Grid.Row="0" Margin="4,0,4,12" Orientation="Horizontal" Spacing="9">
+            <Border Width="32"
+                    Height="32"
+                    CornerRadius="9"
+                    BoxShadow="0 3 10 0 #408B6BFF">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                  <GradientStop Color="#4C8DFF" Offset="0" />
+                  <GradientStop Color="#7B5CFF" Offset="1" />
+                </LinearGradientBrush>
+              </Border.Background>
+              <Grid Width="19"
+                    Height="14"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    ColumnDefinitions="8,3,8"
+                    RowDefinitions="6,2,6">
+                <Border Grid.Column="0"
+                        Grid.RowSpan="3"
+                        CornerRadius="2"
+                        Background="#FFFFFF" />
+                <Border Grid.Column="2"
+                        Grid.Row="0"
+                        CornerRadius="2"
+                        Background="#E8FFFFFF" />
+                <Border Grid.Column="2"
+                        Grid.Row="2"
+                        CornerRadius="2"
+                        Background="#ABFFFFFF" />
+              </Grid>
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="0">
+              <TextBlock Text="bkysfiles"
+                         FontSize="13.5"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+              <TextBlock Text="轻量文件管理器"
+                         FontSize="10"
+                         Foreground="{DynamicResource TextTertiaryBrush}" />
+            </StackPanel>
+          </StackPanel>
+
+          <ScrollViewer Grid.Row="1"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="0">
+
+              <TextBlock Text="快速访问" Classes="sectionTitle" />
+              <ItemsControl ItemsSource="{Binding QuickAccess}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:SidebarItem">
+                    <Button Classes="nav"
+                            Click="OnSidebarItemClick"
+                            ToolTip.Tip="{Binding Path}">
+                      <Grid ColumnDefinitions="22,*">
+                        <Panel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Glyph}"
+                                     FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                     FontSize="14"
+                                     Foreground="{DynamicResource TextSecondaryBrush}"
+                                     VerticalAlignment="Center"
+                                     IsVisible="{Binding !HasIcon}" />
+                          <Image Source="{Binding Icon}"
+                                 Width="16"
+                                 Height="16"
+                                 VerticalAlignment="Center"
+                                 IsVisible="{Binding HasIcon}" />
+                        </Panel>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Name}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Text="收藏夹" Classes="sectionTitle" />
+                <Button Grid.Column="1"
+                        Classes="icon"
+                        Width="22"
+                        Height="22"
+                        Margin="0,8,4,0"
+                        Content="&#xE710;"
+                        FontSize="10"
+                        Command="{Binding AddFavoriteCommand}"
+                        ToolTip.Tip="收藏当前文件夹" />
+              </Grid>
+              <ItemsControl x:Name="FavoritesList" ItemsSource="{Binding Favorites}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:SidebarItem">
+                    <Button Classes="nav"
+                            Click="OnFavoriteItemClick"
+                            ToolTip.Tip="{Binding Path}">
+                      <Button.ContextFlyout>
+                        <MenuFlyout>
+                          <MenuItem Header="从收藏夹移除" Click="OnRemoveFavoriteClick" />
+                        </MenuFlyout>
+                      </Button.ContextFlyout>
+                      <Grid ColumnDefinitions="22,*">
+                        <Panel VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Glyph}"
+                                     FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                     FontSize="13"
+                                     Foreground="{DynamicResource TextTertiaryBrush}"
+                                     VerticalAlignment="Center"
+                                     IsVisible="{Binding !HasIcon}" />
+                          <Image Source="{Binding Icon}"
+                                 Width="16"
+                                 Height="16"
+                                 VerticalAlignment="Center"
+                                 IsVisible="{Binding HasIcon}" />
+                        </Panel>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Name}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <TextBlock Text="此电脑" Classes="sectionTitle" />
+              <ItemsControl ItemsSource="{Binding Drives}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:SidebarItem">
+                    <Button Classes="nav"
+                            Padding="8,5"
+                            Click="OnSidebarItemClick"
+                            ToolTip.Tip="{Binding Path}">
+                      <Grid ColumnDefinitions="22,*" RowDefinitions="Auto,Auto">
+                        <Panel Grid.RowSpan="2" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Glyph}"
+                                     FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                     FontSize="14"
+                                     Foreground="{DynamicResource TextSecondaryBrush}"
+                                     VerticalAlignment="Center"
+                                     IsVisible="{Binding !HasIcon}" />
+                          <Image Source="{Binding Icon}"
+                                 Width="16"
+                                 Height="16"
+                                 VerticalAlignment="Center"
+                                 IsVisible="{Binding HasIcon}" />
+                        </Panel>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Name}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <StackPanel Grid.Row="1"
+                                    Grid.Column="1"
+                                    Margin="0,2,0,0"
+                                    Spacing="3">
+                          <TextBlock Text="{Binding DetailText}"
+                                     FontSize="10"
+                                     Foreground="{DynamicResource TextTertiaryBrush}" />
+                          <ProgressBar Classes="capacity"
+                                       Maximum="100"
+                                       Value="{Binding UsedPercent}" />
+                        </StackPanel>
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+            </StackPanel>
+          </ScrollViewer>
+
+          <StackPanel Grid.Row="2" Margin="0,8,0,0" Spacing="3">
+            <Button Classes="nav" Click="OnSettingsClick" ToolTip.Tip="设置 (Ctrl+,)">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="&#xE713;"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="13"
+                           Width="14"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="设置" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <TextBlock Margin="8,2,8,0"
+                       Text="Avalonia 11 · .NET 10"
+                       FontSize="10"
+                       Foreground="{DynamicResource TextTertiaryBrush}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- 双栏文件区 -->
+      <Grid Grid.Column="1" Name="PaneColumns" ColumnDefinitions="*,9,*">
+        <views:PaneView Grid.Column="0"
+                        x:Name="LeftPaneView"
+                        DataContext="{Binding LeftPane}" />
+        <Grid Grid.Column="1" IsVisible="{Binding IsDualPane}">
+          <Border Width="1"
+                  Background="{DynamicResource DividerBrush}"
+                  HorizontalAlignment="Center" />
+          <GridSplitter Width="9"
+                        Background="Transparent"
+                        ResizeDirection="Columns"
+                        ResizeBehavior="PreviousAndNext" />
+        </Grid>
+        <views:PaneView Grid.Column="2"
+                        x:Name="RightPaneView"
+                        DataContext="{Binding RightPane}"
+                        IsVisible="{Binding $parent[Window].DataContext.IsDualPane}" />
+      </Grid>
+
+      <!-- 预览面板 -->
+      <Grid Grid.Column="2" IsVisible="{Binding IsPreviewVisible}" ColumnDefinitions="Auto,284">
+        <Border Grid.Column="0"
+                Width="1"
+                Background="{DynamicResource DividerBrush}" />
+        <Border Grid.Column="1" Background="{DynamicResource PreviewBackgroundBrush}">
+          <Grid Margin="16" RowDefinitions="Auto,*,Auto">
+
+            <StackPanel Spacing="3">
+              <TextBlock Text="预览" Classes="sectionTitle" Margin="0,0,0,2" />
+              <TextBlock Text="{Binding Preview.Name}"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Preview.InfoText}"
+                         FontSize="11"
+                         Foreground="{DynamicResource TextTertiaryBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Grid.Row="1"
+                    Margin="0,12"
+                    CornerRadius="8"
+                    Background="{DynamicResource SurfaceBrush}"
+                    ClipToBounds="True">
+              <Grid>
+                <TextBlock Text="{Binding Preview.Glyph}"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="44"
+                           Foreground="{DynamicResource TextTertiaryBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsVisible="{Binding Preview.ShowGlyph}" />
+                <Image Source="{Binding Preview.Icon}"
+                       Width="72"
+                       Height="72"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsVisible="{Binding Preview.ShowIcon}" />
+                <Image Source="{Binding Preview.Image}"
+                       Margin="8"
+                       Stretch="Uniform"
+                       IsVisible="{Binding Preview.HasImage}" />
+                <ScrollViewer Padding="12" IsVisible="{Binding Preview.HasText}">
+                  <TextBlock Text="{Binding Preview.Text}"
+                             FontFamily="Consolas, Microsoft YaHei UI"
+                             FontSize="11.5"
+                             TextWrapping="Wrap"
+                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                </ScrollViewer>
+                <ProgressBar Classes="loading"
+                             Width="90"
+                             VerticalAlignment="Center"
+                             HorizontalAlignment="Center"
+                             IsIndeterminate="True"
+                             IsVisible="{Binding Preview.IsLoading}" />
+              </Grid>
+            </Border>
+
+            <StackPanel Grid.Row="2" Spacing="4">
+              <TextBlock Text="路径" Classes="sectionTitle" Margin="0" />
+              <TextBlock Text="{Binding Preview.Path}"
+                         FontSize="11"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+
+          </Grid>
+        </Border>
+      </Grid>
+
+    </Grid>
+
+    <!-- 状态栏 -->
+    <Border Grid.Row="1"
+            Height="28"
+            Background="{DynamicResource SidebarBackgroundBrush}"
+            BorderBrush="{DynamicResource DividerBrush}"
+            BorderThickness="0,1,0,0">
+      <Grid Margin="12,0" ColumnDefinitions="Auto,*,Auto">
+
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ActivePane.ActiveTab.ItemCount, StringFormat='{}{0} 个项目'}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}" />
+          <TextBlock Text="{Binding ActivePane.ActiveTab.SelectionSummary}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     IsVisible="{Binding ActivePane.ActiveTab.SelectionSummary, Converter={x:Static conv:StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Text="{Binding StatusMessage}"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource AccentBrush}"
+                     IsVisible="{Binding IsStatusVisible}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <TextBlock Text="{Binding ActivePane.ActiveTab.DriveInfoText}"
+                     FontSize="11"
+                     Foreground="{DynamicResource TextTertiaryBrush}"
+                     VerticalAlignment="Center"
+                     Margin="0,0,6,0" />
+          <Button Classes="status"
+                  Content="双栏"
+                  Command="{Binding ToggleDualPaneCommand}"
+                  ToolTip.Tip="切换双栏 (Ctrl+D)" />
+          <Button Classes="status"
+                  Content="预览"
+                  Command="{Binding TogglePreviewCommand}"
+                  ToolTip.Tip="切换预览 (Ctrl+P)" />
+          <Button Classes="status"
+                  Command="{Binding ToggleThemeCommand}"
+                  ToolTip.Tip="切换主题">
+            <TextBlock Text="&#xE793;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" />
+          </Button>
+          <Button Classes="status"
+                  Command="{Binding OpenSettingsCommand}"
+                  ToolTip.Tip="设置 (Ctrl+,)">
+            <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" />
+          </Button>
+        </StackPanel>
+
+      </Grid>
+    </Border>
+
+    <!-- 设置面板（点击空白处关闭） -->
+    <Grid Grid.RowSpan="2"
+          ZIndex="20"
+          IsVisible="{Binding IsSettingsOpen}"
+          Background="#66000000"
+          PointerPressed="OnSettingsBackdropPressed">
+      <Border Width="620"
+              MaxHeight="700"
+              Margin="0,28,28,28"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Stretch"
+              Background="{DynamicResource AppBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderBrush}"
+              BorderThickness="1"
+              CornerRadius="14"
+              BoxShadow="0 16 48 0 #66000000"
+              PointerPressed="OnSettingsCardPressed">
+        <!-- 设置面板在首次打开时才创建，减少启动时的 XAML 加载开销 -->
+        <ContentControl x:Name="SettingsHost"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch" />
+      </Border>
+    </Grid>
+
+  </Grid>
+</Window>

@@ -1,0 +1,799 @@
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BkysFiles.Models;
+using BkysFiles.Services;
+using BkysFiles.ViewModels;
+
+namespace BkysFiles.Views;
+
+public partial class PaneView : UserControl
+{
+    private Point _dragStart;
+    private bool _dragArmed;
+    private bool _dragInProgress;
+    private bool _skipBubbleRestore;
+    private DispatcherTimer? _searchTimer;
+
+    public PaneView()
+    {
+        InitializeComponent();
+
+        AddHandler(PointerPressedEvent, OnPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, OnPointerPressedBubble, RoutingStrategies.Bubble, handledEventsToo: true);
+        AddHandler(PointerWheelChangedEvent, OnPointerWheelChanged, RoutingStrategies.Tunnel);
+        TabList.AddHandler(PointerPressedEvent, OnTabListPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        SizeChanged += (_, _) => ApplyResponsiveLayout();
+        PathScroll.LayoutUpdated += OnPathScrollLayoutUpdated;
+
+        AttachDragSource(FileGrid);
+        AttachDragSource(IconList);
+
+        FileGrid.LoadingRow += OnGridLoadingRow;
+
+        DragDrop.SetAllowDrop(BookmarkBar, true);
+        BookmarkBar.AddHandler(DragDrop.DragOverEvent, OnBookmarkDragOver);
+        BookmarkBar.AddHandler(DragDrop.DropEvent, OnBookmarkDrop);
+    }
+
+    private void AttachDragSource(Control control)
+    {
+        control.AddHandler(PointerPressedEvent, OnFilesPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
+        control.AddHandler(PointerMovedEvent, OnFilesPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        control.AddHandler(PointerReleasedEvent, OnFilesPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+
+        DragDrop.SetAllowDrop(control, true);
+        control.AddHandler(DragDrop.DragOverEvent, OnFilesDragOver);
+        control.AddHandler(DragDrop.DropEvent, OnFilesDrop);
+    }
+
+    private PaneViewModel? Pane => DataContext as PaneViewModel;
+
+    private MainWindowViewModel? MainViewModel =>
+        (TopLevel.GetTopLevel(this) as Window)?.DataContext as MainWindowViewModel;
+
+    public void BeginEditPath()
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+
+        tab.PathInput = tab.PathEditText;
+        tab.IsEditingPath = true;
+
+        _ = FocusPathBoxAsync(tab);
+    }
+
+    private void OnPathBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+
+        var source = e.Source as Control;
+
+        // 文字编辑状态：点击输入框以外区域恢复面包屑
+        if (tab.IsEditingPath)
+        {
+            if (source?.FindAncestorOfType<TextBox>() is not null) return;
+
+            tab.PathInput = tab.PathEditText;
+            tab.IsEditingPath = false;
+            e.Handled = true;
+            return;
+        }
+
+        // 点击面包屑按钮时保持导航行为，点击空白处切换为文字路径
+        if (source?.FindAncestorOfType<Button>() is not null) return;
+
+        BeginEditPath();
+        _skipBubbleRestore = true;
+        e.Handled = true;
+    }
+
+    private void OnPointerPressedBubble(object? sender, PointerPressedEventArgs e)
+    {
+        // 刚由路径栏点击进入编辑态时，跳过本次按下事件的冒泡恢复
+        if (_skipBubbleRestore)
+        {
+            _skipBubbleRestore = false;
+            return;
+        }
+
+        if (Pane is not { ActiveTab: { IsEditingPath: true } tab }) return;
+        if ((e.Source as Control)?.FindAncestorOfType<TextBox>() is not null) return;
+
+        tab.PathInput = tab.PathEditText;
+        tab.IsEditingPath = false;
+    }
+
+    private void OnPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+        if (Pane is not { ActiveTab: { } tab }) return;
+        if (Math.Abs(e.Delta.Y) < 0.01) return;
+
+        // 仅在文件列表区域内响应，避免影响标签栏与工具栏
+        if (e.Source is not Control source) return;
+        var inFileArea = source.FindAncestorOfType<DataGrid>() is not null
+                         || ReferenceEquals(source, IconList)
+                         || IconList.IsVisualAncestorOf(source);
+        if (!inFileArea) return;
+
+        tab.CycleViewMode(e.Delta.Y > 0 ? 1 : -1);
+        e.Handled = true;
+    }
+
+    private async Task FocusPathBoxAsync(DirectoryViewModel tab)
+    {
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            await Task.Delay(40);
+            if (!tab.IsEditingPath) return;
+
+            PathBox.Focus();
+            PathBox.SelectAll();
+
+            if (PathBox.IsFocused) return;
+        }
+    }
+
+    public void FocusFilter()
+    {
+        OpenFilter();
+    }
+
+    private void OpenFilter()
+    {
+        FlyoutBase.ShowAttachedFlyout(SearchButton);
+        _ = FocusFilterBoxAsync();
+    }
+
+    private async Task FocusFilterBoxAsync()
+    {
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            await Task.Delay(40);
+            FilterBox.Focus();
+            FilterBox.SelectAll();
+
+            if (FilterBox.IsFocused) return;
+        }
+    }
+
+    public void FocusList()
+    {
+        FileGrid.Focus();
+    }
+
+    private void OnSearchClick(object? sender, RoutedEventArgs e)
+    {
+        OpenFilter();
+    }
+
+    private void OnFilterFlyoutOpened(object? sender, EventArgs e)
+    {
+        _ = FocusFilterBoxAsync();
+    }
+
+    private void ApplyResponsiveLayout()
+    {
+        if (FileGrid.Columns.Count < 4) return;
+
+        var width = Bounds.Width;
+        if (width <= 0) return;
+
+        FileGrid.Columns[2].IsVisible = width >= 620;
+        FileGrid.Columns[3].IsVisible = width >= 500;
+    }
+
+    private void OnPathScrollLayoutUpdated(object? sender, EventArgs e)
+    {
+        var max = Math.Max(0, PathScroll.Extent.Width - PathScroll.Viewport.Width);
+        if (Math.Abs(PathScroll.Offset.X - max) > 0.5)
+        {
+            PathScroll.Offset = new Vector(max, 0);
+        }
+    }
+
+    public void SelectAll()
+    {
+        FileGrid.SelectAll();
+        FileGrid.Focus();
+    }
+
+    private void OnPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        ActivatePane();
+    }
+
+    private void ActivatePane()
+    {
+        if (Pane is { } pane)
+        {
+            MainViewModel?.SetActivePane(pane);
+        }
+    }
+
+    private void OnGridGotFocus(object? sender, GotFocusEventArgs e)
+    {
+        ActivatePane();
+    }
+
+    private void OnGridSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+
+        var items = FileGrid.SelectedItems.OfType<FileItem>().ToArray();
+        tab.UpdateSelection(items);
+    }
+
+    private void OnGridDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+
+        // 双击“计算大小”等单元格按钮时不触发打开
+        if ((e.Source as Control)?.FindAncestorOfType<Button>() is not null) return;
+
+        var row = (e.Source as Control)?.FindAncestorOfType<DataGridRow>();
+        if (row?.DataContext is FileItem file)
+        {
+            tab.Open(file);
+            e.Handled = true;
+            return;
+        }
+
+        // 双击空白处返回上一级
+        if (MainViewModel?.Settings.DoubleClickBlankUp == true)
+        {
+            tab.UpCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void OnGridLoadingRow(object? sender, DataGridRowEventArgs e)
+    {
+        ApplyRowHeight(e.Row);
+
+        e.Row.DataContextChanged -= OnRowDataContextChanged;
+        e.Row.DataContextChanged += OnRowDataContextChanged;
+    }
+
+    private void OnRowDataContextChanged(object? sender, EventArgs e)
+    {
+        if (sender is DataGridRow row)
+        {
+            ApplyRowHeight(row);
+        }
+    }
+
+    /// <summary>磁盘行需要额外高度显示容量信息，普通行保持默认高度。</summary>
+    private static void ApplyRowHeight(DataGridRow row)
+    {
+        row.Height = row.DataContext is FileItem { IsDrive: true } ? 48 : 30;
+    }
+
+    private void OnCalculateSizeClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane?.ActiveTab is not { } tab) return;
+
+        if (sender is Control { DataContext: FileItem folder })
+        {
+            _ = tab.CalculateFolderSizeAsync(folder);
+            e.Handled = true;
+        }
+    }
+
+    private void OnGridSorting(object? sender, DataGridColumnEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+        if (e.Column.Tag is not string tag || !Enum.TryParse<SortKey>(tag, out var key)) return;
+
+        var descending = tab.SortKey == key && !tab.SortDescending;
+
+        tab.SetSort(key, descending);
+
+        Dispatcher.UIThread.Post(() => tab.SetSort(key, descending), DispatcherPriority.Background);
+    }
+
+    private void OnTabListPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(TabList).Properties.IsMiddleButtonPressed) return;
+        if (Pane is not { } pane) return;
+
+        var item = (e.Source as Control)?.FindAncestorOfType<ListBoxItem>();
+        if (item?.DataContext is DirectoryViewModel tab)
+        {
+            pane.CloseTab(tab);
+            e.Handled = true;
+        }
+    }
+
+    private void OnTabCloseClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane is not { } pane) return;
+
+        if (sender is Button { DataContext: DirectoryViewModel tab })
+        {
+            pane.CloseTab(tab);
+            e.Handled = true;
+        }
+    }
+
+    private void OnNewTabClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane is { } pane)
+        {
+            _ = pane.NewTabAsync();
+        }
+    }
+
+    private void OnTabListDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if (Pane is not { } pane) return;
+
+        var source = e.Source as Control;
+        if (source?.FindAncestorOfType<Button>() is not null) return;
+
+        if (source?.FindAncestorOfType<ListBoxItem>()?.DataContext is DirectoryViewModel tab)
+        {
+            pane.CloseTab(tab);
+            e.Handled = true;
+        }
+    }
+
+    private void OnBookmarkClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane is not { } pane) return;
+
+        if (sender is Control { DataContext: SidebarItem item })
+        {
+            _ = pane.AddTabAsync(item.Path);
+        }
+    }
+
+    private void OnBookmarkDragOver(object? sender, DragEventArgs e)
+    {
+        var paths = FileDragDrop.GetPaths(e.Data);
+        e.DragEffects = paths is not null && paths.Any(Directory.Exists)
+            ? DragDropEffects.Copy
+            : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnBookmarkDrop(object? sender, DragEventArgs e)
+    {
+        if (MainViewModel is not { } viewModel) return;
+
+        var paths = FileDragDrop.GetPaths(e.Data);
+        if (paths is null) return;
+
+        e.Handled = true;
+
+        var added = 0;
+        foreach (var path in paths.Where(Directory.Exists))
+        {
+            if (viewModel.AddFavoritePath(path)) added++;
+        }
+
+        if (added == 0)
+        {
+            viewModel.SetStatus("只能把文件夹拖入收藏栏");
+        }
+    }
+
+    private void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+
+        var text = SearchBox.Text ?? string.Empty;
+        if (text.Length == 0 && !tab.IsSearchActive) return;
+
+        _searchTimer?.Stop();
+        _searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        _searchTimer.Tick += (_, _) =>
+        {
+            _searchTimer?.Stop();
+
+            if (Pane?.ActiveTab is { } active)
+            {
+                _ = active.ApplySearchAsync(SearchBox.Text);
+            }
+        };
+        _searchTimer.Start();
+    }
+
+    private void OnClearSearchClick(object? sender, RoutedEventArgs e)
+    {
+        SearchBox.Text = string.Empty;
+
+        if (Pane?.ActiveTab is { } tab)
+        {
+            _ = tab.ApplySearchAsync(string.Empty);
+        }
+    }
+
+    private void OnBreadcrumbClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+        if (sender is Button { Tag: string path })
+        {
+            tab.IsEditingPath = false;
+            _ = tab.NavigateAsync(path);
+        }
+    }
+
+    private void OnEditPathClick(object? sender, RoutedEventArgs e)
+    {
+        BeginEditPath();
+    }
+
+    private void OnPathBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+
+        if (e.Key == Key.Enter)
+        {
+            tab.IsEditingPath = false;
+            _ = tab.NavigateAsync(PathBox.Text ?? string.Empty);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            tab.PathInput = tab.PathEditText;
+            tab.IsEditingPath = false;
+            e.Handled = true;
+        }
+    }
+
+    private void OnPathBoxLostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (Pane is { ActiveTab: { } tab } && tab.IsEditingPath)
+        {
+            tab.PathInput = tab.PathEditText;
+            tab.IsEditingPath = false;
+        }
+    }
+
+    private void OnMoreClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab } || MainViewModel is not { } viewModel) return;
+
+        var flyout = new MenuFlyout();
+
+        flyout.Items.Add(MakeItem("新建文件夹", () => _ = tab.NewFolderAsync(),
+            new KeyGesture(Key.N, KeyModifiers.Control | KeyModifiers.Shift)));
+        flyout.Items.Add(MakeItem("粘贴", () => _ = tab.PasteAsync(),
+            new KeyGesture(Key.V, KeyModifiers.Control)));
+        flyout.Items.Add(MakeItem("刷新", () => _ = tab.RefreshAsync(), new KeyGesture(Key.F5)));
+
+        flyout.Items.Add(new Separator());
+
+        flyout.Items.Add(MakeItem(
+            viewModel.ShowHidden ? "隐藏隐藏文件" : "显示隐藏文件",
+            () => viewModel.ToggleHiddenCommand.Execute(null)));
+        flyout.Items.Add(MakeItem(
+            viewModel.IsDualPane ? "切换为单栏" : "切换为双栏",
+            () => viewModel.ToggleDualPaneCommand.Execute(null)));
+        flyout.Items.Add(MakeItem(
+            viewModel.IsPreviewVisible ? "隐藏预览面板" : "显示预览面板",
+            () => viewModel.TogglePreviewCommand.Execute(null)));
+        flyout.Items.Add(MakeItem("切换主题", () => viewModel.ToggleThemeCommand.Execute(null)));
+
+        if (sender is Control control)
+        {
+            flyout.ShowAt(control);
+        }
+    }
+
+    private void OnGridContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        ShowContextMenu(FileGrid, e);
+    }
+
+    private void OnIconListContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        ShowContextMenu(IconList, e);
+    }
+
+    private void ShowContextMenu(Control owner, ContextRequestedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab } pane) return;
+
+        var file = FindFileItem(e.Source);
+
+        if (file is not null)
+        {
+            if (owner is DataGrid grid)
+            {
+                if (!grid.SelectedItems.Contains(file))
+                {
+                    grid.SelectedItem = file;
+                }
+            }
+            else if (owner is ListBox list && list.SelectedItems?.Contains(file) != true)
+            {
+                list.SelectedItem = file;
+            }
+        }
+        else
+        {
+            ClearSelection(owner);
+            tab.UpdateSelection(Array.Empty<FileItem>());
+        }
+
+        var flyout = new MenuFlyout();
+
+        if (file is not null)
+        {
+            BuildFileMenu(flyout, pane, tab, file);
+        }
+        else
+        {
+            BuildBackgroundMenu(flyout, tab);
+        }
+
+        flyout.ShowAt(owner, true);
+        e.Handled = true;
+    }
+
+    private void OnIconListSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+
+        var items = IconList.SelectedItems?.OfType<FileItem>().ToArray() ?? Array.Empty<FileItem>();
+        tab.UpdateSelection(items);
+    }
+
+    private void OnIconListGotFocus(object? sender, GotFocusEventArgs e)
+    {
+        ActivatePane();
+    }
+
+    private void OnIconListDoubleTapped(object? sender, Avalonia.Input.TappedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab }) return;
+
+        if ((e.Source as Control)?.FindAncestorOfType<ListBoxItem>()?.DataContext is FileItem file)
+        {
+            tab.Open(file);
+            e.Handled = true;
+            return;
+        }
+
+        // 双击空白处返回上一级
+        if (MainViewModel?.Settings.DoubleClickBlankUp == true)
+        {
+            tab.UpCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private static FileItem? FindFileItem(object? source)
+    {
+        if (source is not Control control) return null;
+
+        var row = control.FindAncestorOfType<DataGridRow>();
+        if (row?.DataContext is FileItem rowItem) return rowItem;
+
+        var listItem = control.FindAncestorOfType<ListBoxItem>();
+        return listItem?.DataContext as FileItem;
+    }
+
+    private static void ClearSelection(Control owner)
+    {
+        switch (owner)
+        {
+            case DataGrid grid:
+                grid.SelectedItems.Clear();
+                grid.SelectedItem = null;
+                break;
+            case ListBox list:
+                list.SelectedItems?.Clear();
+                list.SelectedItem = null;
+                break;
+        }
+    }
+
+    private void OnFilesPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control control) return;
+        if (!e.GetCurrentPoint(control).Properties.IsLeftButtonPressed) return;
+
+        _dragStart = e.GetPosition(control);
+        _dragArmed = true;
+
+        var item = FindFileItem(e.Source);
+
+        // 单击打开模式：按下即打开（保留 Ctrl/Shift 多选与拖拽）
+        if (item is not null &&
+            e.KeyModifiers == KeyModifiers.None &&
+            MainViewModel?.Settings.OpenMode == "Single" &&
+            Pane is { ActiveTab: { } activeTab })
+        {
+            activeTab.Open(item);
+        }
+
+        if (item is not null) return;
+
+        var source = e.Source as Control;
+        if (source?.FindAncestorOfType<DataGridColumnHeader>() is not null) return;
+        if (source?.FindAncestorOfType<ScrollBar>() is not null) return;
+
+        ClearSelection(control);
+
+        if (Pane is { ActiveTab: { } tab })
+        {
+            tab.UpdateSelection(Array.Empty<FileItem>());
+        }
+    }
+
+    private async void OnFilesPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_dragArmed || _dragInProgress) return;
+        if (sender is not Control control) return;
+
+        if (!e.GetCurrentPoint(control).Properties.IsLeftButtonPressed)
+        {
+            _dragArmed = false;
+            return;
+        }
+
+        var position = e.GetPosition(control);
+        if (Math.Abs(position.X - _dragStart.X) < 6 && Math.Abs(position.Y - _dragStart.Y) < 6) return;
+
+        var tab = Pane?.ActiveTab;
+        _dragArmed = false;
+        if (tab is null) return;
+
+        var paths = tab.SelectedItems.Select(item => item.FullPath).ToList();
+        if (paths.Count == 0) return;
+
+        _dragInProgress = true;
+
+        try
+        {
+            var data = FileDragDrop.Create(paths);
+            await DragDrop.DoDragDrop(e, data, DragDropEffects.Move | DragDropEffects.Copy);
+        }
+        catch
+        {
+            // 拖拽被取消时忽略
+        }
+        finally
+        {
+            _dragInProgress = false;
+        }
+    }
+
+    private void OnFilesPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        _dragArmed = false;
+    }
+
+    private void OnFilesDragOver(object? sender, DragEventArgs e)
+    {
+        var paths = FileDragDrop.GetPaths(e.Data);
+        e.DragEffects = paths is null
+            ? DragDropEffects.None
+            : e.KeyModifiers.HasFlag(KeyModifiers.Control)
+                ? DragDropEffects.Copy
+                : DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private async void OnFilesDrop(object? sender, DragEventArgs e)
+    {
+        var paths = FileDragDrop.GetPaths(e.Data);
+        var tab = Pane?.ActiveTab;
+        if (paths is null || tab is null) return;
+
+        e.Handled = true;
+
+        var target = tab.CurrentPath;
+        if (FindFileItem(e.Source) is { IsDirectory: true } folder)
+        {
+            target = folder.FullPath;
+        }
+
+        var copy = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        await tab.TransferAsync(paths, target, copy);
+    }
+
+    private void OnViewClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane is not { ActiveTab: { } tab } || MainViewModel is not { } viewModel) return;
+
+        var flyout = new MenuFlyout();
+
+        flyout.Items.Add(MakeCheckItem("详细列表", tab.IsDetailsView,
+            () => tab.ViewMode = FileViewMode.Details));
+        flyout.Items.Add(MakeCheckItem("中等图标", tab.ViewMode == FileViewMode.Medium,
+            () => tab.ViewMode = FileViewMode.Medium));
+        flyout.Items.Add(MakeCheckItem("大图标", tab.ViewMode == FileViewMode.Large,
+            () => tab.ViewMode = FileViewMode.Large));
+
+        flyout.Items.Add(new Separator());
+
+        flyout.Items.Add(MakeCheckItem("图标显示文件大小", viewModel.ShowIconSize,
+            () => viewModel.ShowIconSize = !viewModel.ShowIconSize));
+        flyout.Items.Add(MakeCheckItem("图标显示修改日期", viewModel.ShowIconDate,
+            () => viewModel.ShowIconDate = !viewModel.ShowIconDate));
+
+        if (sender is Control control)
+        {
+            flyout.ShowAt(control);
+        }
+    }
+
+    private static MenuItem MakeCheckItem(string header, bool isChecked, Action action)
+    {
+        var item = new MenuItem { Header = (isChecked ? "✓ " : "   ") + header };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private void BuildFileMenu(MenuFlyout flyout, PaneViewModel pane, DirectoryViewModel tab, FileItem file)
+    {
+        flyout.Items.Add(MakeItem("打开", () => tab.Open(file), new KeyGesture(Key.Enter)));
+
+        if (file.IsDirectory)
+        {
+            flyout.Items.Add(MakeItem("在新标签页中打开", () => _ = pane.AddTabAsync(file.FullPath)));
+        }
+        else
+        {
+            flyout.Items.Add(MakeItem("打开方式…", () => tab.OpenWith(file)));
+        }
+
+        flyout.Items.Add(new Separator());
+        flyout.Items.Add(MakeItem("复制", tab.CopySelection,
+            new KeyGesture(Key.C, KeyModifiers.Control)));
+        flyout.Items.Add(MakeItem("剪切", tab.CutSelection,
+            new KeyGesture(Key.X, KeyModifiers.Control)));
+        flyout.Items.Add(MakeItem("粘贴", () => _ = tab.PasteAsync(),
+            new KeyGesture(Key.V, KeyModifiers.Control)));
+
+        flyout.Items.Add(new Separator());
+        flyout.Items.Add(MakeItem("重命名", () => _ = tab.RenameAsync(), new KeyGesture(Key.F2)));
+        flyout.Items.Add(MakeItem("移到回收站", () => _ = tab.DeleteAsync(),
+            new KeyGesture(Key.Delete)));
+        flyout.Items.Add(MakeItem("永久删除", () => _ = tab.DeletePermanentlyAsync(),
+            new KeyGesture(Key.Delete, KeyModifiers.Shift)));
+
+        flyout.Items.Add(new Separator());
+        flyout.Items.Add(MakeItem("复制路径", () => _ = tab.CopyPathAsync(),
+            new KeyGesture(Key.C, KeyModifiers.Control | KeyModifiers.Shift)));
+        flyout.Items.Add(MakeItem("属性", () => tab.ShowProperties(file),
+            new KeyGesture(Key.Enter, KeyModifiers.Alt)));
+    }
+
+    private void BuildBackgroundMenu(MenuFlyout flyout, DirectoryViewModel tab)
+    {
+        var viewModel = MainViewModel;
+
+        flyout.Items.Add(MakeItem("新建文件夹", () => _ = tab.NewFolderAsync(),
+            new KeyGesture(Key.N, KeyModifiers.Control | KeyModifiers.Shift)));
+        flyout.Items.Add(MakeItem("粘贴", () => _ = tab.PasteAsync(),
+            new KeyGesture(Key.V, KeyModifiers.Control)));
+        flyout.Items.Add(MakeItem("刷新", () => _ = tab.RefreshAsync(), new KeyGesture(Key.F5)));
+
+        if (viewModel is not null)
+        {
+            flyout.Items.Add(new Separator());
+            flyout.Items.Add(MakeItem(
+                viewModel.ShowHidden ? "隐藏隐藏文件" : "显示隐藏文件",
+                () => viewModel.ToggleHiddenCommand.Execute(null)));
+        }
+    }
+
+    private static MenuItem MakeItem(string header, Action action, KeyGesture? gesture = null)
+    {
+        var item = new MenuItem { Header = header };
+        if (gesture is not null) item.InputGesture = gesture;
+        item.Click += (_, _) => action();
+        return item;
+    }
+}

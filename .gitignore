@@ -1,7 +1,13 @@
-/target
+# 构建产物
+bin/
+obj/
+publish/
+dist/
 *.exe
 *.zip
-dist/
+
+# 临时文件
+.screenshots/
 .vscode/
 .idea/
 Thumbs.db

@@ -1,0 +1,90 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="BkysFiles.App"
+             RequestedThemeVariant="Default">
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact" />
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+    <StyleInclude Source="avares://bkysfiles/Styles/Theme.axaml" />
+  </Application.Styles>
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F2F4F7" />
+          <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#EBEEF3" />
+          <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="SurfaceAltBrush" Color="#F5F7FA" />
+          <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="BorderBrush" Color="#E1E5EB" />
+          <SolidColorBrush x:Key="SubtleBorderBrush" Color="#ECEFF4" />
+          <SolidColorBrush x:Key="TextPrimaryBrush" Color="#1B1E24" />
+          <SolidColorBrush x:Key="TextSecondaryBrush" Color="#69707D" />
+          <SolidColorBrush x:Key="TextTertiaryBrush" Color="#9AA1AC" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#2F6BFF" />
+          <SolidColorBrush x:Key="AccentHoverBrush" Color="#1F5BF0" />
+          <SolidColorBrush x:Key="AccentSoftBrush" Color="#E8F0FF" />
+          <SolidColorBrush x:Key="SelectionBrush" Color="#DCE8FF" />
+          <SolidColorBrush x:Key="SelectionTextBrush" Color="#17346E" />
+          <SolidColorBrush x:Key="HoverBrush" Color="#F0F3F8" />
+          <SolidColorBrush x:Key="PressedBrush" Color="#E4E9F1" />
+          <SolidColorBrush x:Key="DangerBrush" Color="#E0454B" />
+          <SolidColorBrush x:Key="DividerBrush" Color="#E6E9EF" />
+          <SolidColorBrush x:Key="PreviewBackgroundBrush" Color="#F7F9FC" />
+          <SolidColorBrush x:Key="CapacityTrackBrush" Color="#DDE2EA" />
+          <SolidColorBrush x:Key="ShadowColor" Color="#18000000" />
+
+          <SolidColorBrush x:Key="DataGridRowBackgroundBrush" Color="Transparent" />
+          <SolidColorBrush x:Key="DataGridRowHoveredBackgroundColor" Color="#F0F3F8" />
+          <SolidColorBrush x:Key="DataGridRowSelectedBackgroundBrush" Color="#DCE8FF" />
+          <SolidColorBrush x:Key="DataGridRowSelectedHoveredBackgroundBrush" Color="#D2E1FF" />
+          <SolidColorBrush x:Key="DataGridRowSelectedUnfocusedBackgroundBrush" Color="#E4ECFA" />
+          <SolidColorBrush x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundBrush" Color="#DCE6F8" />
+          <SolidColorBrush x:Key="DataGridColumnHeaderBackgroundBrush" Color="Transparent" />
+          <SolidColorBrush x:Key="DataGridColumnHeaderForegroundBrush" Color="#9AA1AC" />
+          <SolidColorBrush x:Key="DataGridColumnHeaderHoveredBackgroundBrush" Color="#F0F3F8" />
+          <SolidColorBrush x:Key="DataGridColumnHeaderPressedBackgroundBrush" Color="#E8EDF5" />
+          <SolidColorBrush x:Key="DataGridGridLinesBrush" Color="#ECEFF4" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="AppBackgroundBrush" Color="#141518" />
+          <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#1B1D21" />
+          <SolidColorBrush x:Key="SurfaceBrush" Color="#1F2125" />
+          <SolidColorBrush x:Key="SurfaceAltBrush" Color="#26282E" />
+          <SolidColorBrush x:Key="ToolbarBackgroundBrush" Color="#1F2125" />
+          <SolidColorBrush x:Key="BorderBrush" Color="#2E3138" />
+          <SolidColorBrush x:Key="SubtleBorderBrush" Color="#282B31" />
+          <SolidColorBrush x:Key="TextPrimaryBrush" Color="#ECEEF2" />
+          <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A3A9B3" />
+          <SolidColorBrush x:Key="TextTertiaryBrush" Color="#737983" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#5B8CFF" />
+          <SolidColorBrush x:Key="AccentHoverBrush" Color="#739DFF" />
+          <SolidColorBrush x:Key="AccentSoftBrush" Color="#22304A" />
+          <SolidColorBrush x:Key="SelectionBrush" Color="#283A58" />
+          <SolidColorBrush x:Key="SelectionTextBrush" Color="#E6EEFF" />
+          <SolidColorBrush x:Key="HoverBrush" Color="#2A2D34" />
+          <SolidColorBrush x:Key="PressedBrush" Color="#32363E" />
+          <SolidColorBrush x:Key="DangerBrush" Color="#FF6B6F" />
+          <SolidColorBrush x:Key="DividerBrush" Color="#2A2D33" />
+          <SolidColorBrush x:Key="PreviewBackgroundBrush" Color="#1B1D21" />
+          <SolidColorBrush x:Key="CapacityTrackBrush" Color="#343841" />
+          <SolidColorBrush x:Key="ShadowColor" Color="#40000000" />
+
+          <SolidColorBrush x:Key="DataGridRowBackgroundBrush" Color="Transparent" />
+          <SolidColorBrush x:Key="DataGridRowHoveredBackgroundColor" Color="#2A2D34" />
+          <SolidColorBrush x:Key="DataGridRowSelectedBackgroundBrush" Color="#283A58" />
+          <SolidColorBrush x:Key="DataGridRowSelectedHoveredBackgroundBrush" Color="#2F4364" />
+          <SolidColorBrush x:Key="DataGridRowSelectedUnfocusedBackgroundBrush" Color="#232F44" />
+          <SolidColorBrush x:Key="DataGridRowSelectedHoveredUnfocusedBackgroundBrush" Color="#28364E" />
+          <SolidColorBrush x:Key="DataGridColumnHeaderBackgroundBrush" Color="Transparent" />
+          <SolidColorBrush x:Key="DataGridColumnHeaderForegroundBrush" Color="#8B919B" />
+          <SolidColorBrush x:Key="DataGridColumnHeaderHoveredBackgroundBrush" Color="#262930" />
+          <SolidColorBrush x:Key="DataGridColumnHeaderPressedBackgroundBrush" Color="#2E323A" />
+          <SolidColorBrush x:Key="DataGridGridLinesBrush" Color="#282B31" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+</Application>

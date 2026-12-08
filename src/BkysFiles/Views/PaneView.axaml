@@ -1,0 +1,506 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:BkysFiles.ViewModels"
+             xmlns:models="using:BkysFiles.Models"
+             x:Class="BkysFiles.Views.PaneView"
+             x:DataType="vm:PaneViewModel"
+             Background="{DynamicResource SurfaceBrush}">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+
+    <Border Grid.Row="0"
+            Height="2"
+            VerticalAlignment="Top"
+            Background="{DynamicResource AccentBrush}"
+            IsVisible="{Binding IsActive}"
+            ZIndex="2" />
+
+    <!-- 标签栏 -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource AppBackgroundBrush}"
+            Padding="6,6,6,0">
+      <Grid Height="30">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Disabled">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <ListBox x:Name="TabList"
+                     Classes="tabStrip"
+                     VerticalAlignment="Center"
+                     ItemsSource="{Binding Tabs}"
+                     SelectedItem="{Binding ActiveTab, Mode=TwoWay}"
+                     DoubleTapped="OnTabListDoubleTapped">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:DirectoryViewModel">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="&#xE8B7;"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextTertiaryBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}"
+                               MaxWidth="160"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                    <Button Classes="icon tabClose"
+                            Click="OnTabCloseClick"
+                            ToolTip.Tip="关闭标签页">
+                      <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="8" />
+                    </Button>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Button Classes="icon"
+                    Width="26"
+                    Height="26"
+                    VerticalAlignment="Center"
+                    Content="&#xE710;"
+                    FontSize="11"
+                    Click="OnNewTabClick"
+                    ToolTip.Tip="新建标签页 (Ctrl+T)" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <!-- 收藏栏 -->
+    <Border x:Name="BookmarkBar"
+            Grid.Row="1"
+            Height="32"
+            BorderBrush="{DynamicResource SubtleBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="6,0">
+      <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                    VerticalScrollBarVisibility="Disabled"
+                    VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="2">
+          <ItemsControl ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Favorites}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="models:SidebarItem">
+                <Button Classes="bookmark"
+                        Click="OnBookmarkClick"
+                        ToolTip.Tip="{Binding Path}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Panel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Glyph}"
+                                 FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                 FontSize="12"
+                                 Foreground="{DynamicResource TextTertiaryBrush}"
+                                 VerticalAlignment="Center"
+                                 IsVisible="{Binding !HasIcon}" />
+                      <Image Source="{Binding Icon}"
+                             Width="14"
+                             Height="14"
+                             VerticalAlignment="Center"
+                             IsVisible="{Binding HasIcon}" />
+                    </Panel>
+                    <TextBlock Text="{Binding Name}"
+                               FontSize="11.5"
+                               MaxWidth="120"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="将文件夹拖到此处添加收藏"
+                     Margin="6,0"
+                     FontSize="11"
+                     Foreground="{DynamicResource TextTertiaryBrush}"
+                     VerticalAlignment="Center"
+                     IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HasNoFavorites}" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <!-- 导航与路径栏 -->
+    <Border Grid.Row="2"
+            BorderBrush="{DynamicResource SubtleBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="6,5">
+      <Grid ColumnDefinitions="Auto,*,Auto" Height="28">
+
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="1">
+          <Button Classes="icon"
+                  Content="&#xE72B;"
+                  Command="{Binding ActiveTab.BackCommand}"
+                  ToolTip.Tip="后退 (Alt+←)" />
+          <Button Classes="icon"
+                  Content="&#xE72A;"
+                  Command="{Binding ActiveTab.ForwardCommand}"
+                  ToolTip.Tip="前进 (Alt+→)" />
+          <Button Classes="icon"
+                  Content="&#xE74A;"
+                  Command="{Binding ActiveTab.UpCommand}"
+                  ToolTip.Tip="上一级 (Backspace)" />
+          <Button Classes="icon"
+                  Content="&#xE72C;"
+                  Command="{Binding ActiveTab.RefreshCommand}"
+                  ToolTip.Tip="刷新 (F5)" />
+        </StackPanel>
+
+        <Border x:Name="PathBar"
+                Grid.Column="1"
+                Margin="7,0"
+                Padding="3,0"
+                CornerRadius="6"
+                Background="{DynamicResource SurfaceAltBrush}"
+                PointerPressed="OnPathBarPointerPressed">
+          <Grid ColumnDefinitions="*,Auto">
+            <ScrollViewer x:Name="PathScroll"
+                          HorizontalScrollBarVisibility="Hidden"
+                          VerticalScrollBarVisibility="Disabled"
+                          VerticalAlignment="Center"
+                          IsVisible="{Binding !ActiveTab.IsEditingPath}">
+              <ItemsControl ItemsSource="{Binding ActiveTab.Breadcrumbs}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:BreadcrumbItem">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="&#xE76C;"
+                                 FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                 FontSize="8"
+                                 Foreground="{DynamicResource TextTertiaryBrush}"
+                                 VerticalAlignment="Center"
+                                 Margin="1,0"
+                                 IsVisible="{Binding ShowSeparator}" />
+                      <Button Classes="crumb"
+                              Classes.last="{Binding IsLast}"
+                              Content="{Binding Name}"
+                              Tag="{Binding Path}"
+                              Click="OnBreadcrumbClick" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+
+            <TextBox x:Name="PathBox"
+                     Grid.Column="0"
+                     Classes="pathEdit"
+                     Text="{Binding ActiveTab.PathInput}"
+                     IsVisible="{Binding ActiveTab.IsEditingPath}"
+                     KeyDown="OnPathBoxKeyDown"
+                     LostFocus="OnPathBoxLostFocus" />
+
+            <Button Grid.Column="1"
+                    Classes="icon"
+                    Width="22"
+                    Height="22"
+                    Content="&#xE70F;"
+                    FontSize="10"
+                    Click="OnEditPathClick"
+                    ToolTip.Tip="编辑路径 (Ctrl+L)" />
+          </Grid>
+        </Border>
+
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+          <Button x:Name="SearchButton"
+                  Classes="icon"
+                  Content="&#xE721;"
+                  FontSize="12"
+                  Click="OnSearchClick"
+                  ToolTip.Tip="筛选 (Ctrl+F)">
+            <FlyoutBase.AttachedFlyout>
+              <Flyout Placement="BottomEdgeAlignedRight"
+                      Opened="OnFilterFlyoutOpened">
+                <Border Padding="2">
+                  <TextBox x:Name="FilterBox"
+                           Width="220"
+                           Classes="filter"
+                           Text="{Binding ActiveTab.FilterText}"
+                           Watermark="按名称筛选…" />
+                </Border>
+              </Flyout>
+            </FlyoutBase.AttachedFlyout>
+          </Button>
+
+          <Button Classes="icon"
+                  Content="&#xE8A9;"
+                  FontSize="12"
+                  Click="OnViewClick"
+                  ToolTip.Tip="视图与显示" />
+
+          <Button Classes="icon"
+                  Content="&#xE712;"
+                  FontSize="11"
+                  Click="OnMoreClick"
+                  ToolTip.Tip="更多选项" />
+        </StackPanel>
+
+      </Grid>
+    </Border>
+
+    <!-- 搜索栏 -->
+    <Border Grid.Row="3"
+            BorderBrush="{DynamicResource SubtleBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="6,4">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Text="&#xE721;"
+                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                   FontSize="12"
+                   Margin="2,0,6,0"
+                   Foreground="{DynamicResource TextTertiaryBrush}"
+                   VerticalAlignment="Center" />
+        <TextBox x:Name="SearchBox"
+                 Grid.Column="1"
+                 Classes="search"
+                 Height="24"
+                 Text="{Binding ActiveTab.SearchInput, Mode=TwoWay}"
+                 Watermark="搜索当前文件夹及其所有子目录…"
+                 TextChanged="OnSearchTextChanged" />
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    IsVisible="{Binding ActiveTab.IsSearchActive}">
+          <TextBlock Text="{Binding ActiveTab.SearchSummary}"
+                     FontSize="11"
+                     Foreground="{DynamicResource TextTertiaryBrush}"
+                     VerticalAlignment="Center" />
+          <Button Classes="icon"
+                  Width="22"
+                  Height="22"
+                  Content="&#xE711;"
+                  FontSize="8"
+                  Click="OnClearSearchClick"
+                  ToolTip.Tip="清除搜索" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 文件列表 -->
+    <Grid Grid.Row="4">
+      <DataGrid x:Name="FileGrid"
+                ItemsSource="{Binding ActiveTab.ItemsView}"
+                IsVisible="{Binding ActiveTab.IsDetailsView}"
+                AutoGenerateColumns="False"
+                IsReadOnly="True"
+                CanUserReorderColumns="False"
+                CanUserResizeColumns="True"
+                CanUserSortColumns="True"
+                SelectionMode="Extended"
+                GridLinesVisibility="None"
+                HeadersVisibility="Column"
+                Background="Transparent"
+                BorderThickness="0"
+                DoubleTapped="OnGridDoubleTapped"
+                SelectionChanged="OnGridSelectionChanged"
+                GotFocus="OnGridGotFocus"
+                ContextRequested="OnGridContextRequested"
+                Sorting="OnGridSorting">
+        <DataGrid.Columns>
+
+          <DataGridTemplateColumn Header="名称"
+                                  Tag="Name"
+                                  SortMemberPath="Name"
+                                  Width="*"
+                                  MinWidth="120">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="models:FileItem">
+                <Grid ColumnDefinitions="20,*" Margin="8,0,0,0">
+                  <Panel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Glyph}"
+                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding !HasIcon}" />
+                    <Image Source="{Binding Icon}"
+                           Width="16"
+                           Height="16"
+                           VerticalAlignment="Center"
+                           IsVisible="{Binding HasIcon}" />
+                  </Panel>
+                  <StackPanel Grid.Column="1"
+                              Margin="2,0,8,0"
+                              VerticalAlignment="Center"
+                              Spacing="2">
+                    <TextBlock Text="{Binding Name}"
+                               TextTrimming="CharacterEllipsis" />
+                    <StackPanel Spacing="2" IsVisible="{Binding IsDrive}">
+                      <ProgressBar Classes="capacity"
+                                   Classes.low="{Binding IsLowSpace}"
+                                   Maximum="100"
+                                   Value="{Binding UsedPercent}"
+                                   Height="4"
+                                   Width="180"
+                                   HorizontalAlignment="Left" />
+                      <TextBlock Text="{Binding DetailText}"
+                                 FontSize="10"
+                                 Foreground="{DynamicResource TextTertiaryBrush}"
+                                 TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+
+          <DataGridTemplateColumn Header="修改日期"
+                                  Tag="Modified"
+                                  SortMemberPath="Modified"
+                                  Width="132">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="models:FileItem">
+                <TextBlock Text="{Binding ModifiedText}"
+                           Margin="10,0"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+
+          <DataGridTemplateColumn Header="类型"
+                                  Tag="Type"
+                                  SortMemberPath="TypeText"
+                                  Width="96">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="models:FileItem">
+                <TextBlock Text="{Binding TypeText}"
+                           Margin="10,0"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+
+          <DataGridTemplateColumn Header="大小"
+                                  Tag="Size"
+                                  SortMemberPath="Size"
+                                  Width="80">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="models:FileItem">
+                <StackPanel Orientation="Horizontal"
+                            Margin="10,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SizeText}"
+                             IsVisible="{Binding ShowComputedSize}"
+                             FontSize="12"
+                             Foreground="{DynamicResource TextSecondaryBrush}" />
+                  <TextBlock Text="计算中…"
+                             IsVisible="{Binding IsCalculatingSize}"
+                             FontSize="11.5"
+                             Foreground="{DynamicResource TextTertiaryBrush}" />
+                  <Button Classes="link"
+                          Content="计算大小"
+                          IsVisible="{Binding ShowSizeAction}"
+                          Click="OnCalculateSizeClick"
+                          ToolTip.Tip="计算该文件夹内所有文件的总大小" />
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+
+        </DataGrid.Columns>
+      </DataGrid>
+
+      <!-- 图标视图 -->
+      <ListBox x:Name="IconList"
+               Classes="iconList"
+               Classes.large="{Binding ActiveTab.IsLargeIcons}"
+               ItemsSource="{Binding ActiveTab.ItemsView}"
+               IsVisible="{Binding ActiveTab.IsIconsView}"
+               SelectionMode="Multiple"
+               Background="Transparent"
+               BorderThickness="0"
+               DoubleTapped="OnIconListDoubleTapped"
+               SelectionChanged="OnIconListSelectionChanged"
+               GotFocus="OnIconListGotFocus"
+               ContextRequested="OnIconListContextRequested"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               ScrollViewer.VerticalScrollBarVisibility="Auto">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="models:FileItem">
+            <StackPanel Spacing="5" HorizontalAlignment="Center">
+              <Panel MinHeight="48" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding Glyph}"
+                           Classes="fileGlyph"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           IsVisible="{Binding !HasIcon}" />
+                <Image Source="{Binding Icon}"
+                       Classes="fileIcon"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsVisible="{Binding HasIcon}" />
+              </Panel>
+              <TextBlock Text="{Binding Name}"
+                         FontSize="12"
+                         MaxLines="2"
+                         TextWrapping="Wrap"
+                         TextAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding SizeText}"
+                         FontSize="10"
+                         Foreground="{DynamicResource TextTertiaryBrush}"
+                         HorizontalAlignment="Center"
+                         IsVisible="{Binding $parent[ListBox].((vm:DirectoryViewModel)DataContext).ShowIconSize}" />
+              <TextBlock Text="{Binding ModifiedText}"
+                         FontSize="10"
+                         Foreground="{DynamicResource TextTertiaryBrush}"
+                         HorizontalAlignment="Center"
+                         IsVisible="{Binding $parent[ListBox].((vm:DirectoryViewModel)DataContext).ShowIconDate}" />
+              <StackPanel Spacing="3" IsVisible="{Binding IsDrive}">
+                <ProgressBar Classes="capacity"
+                             Classes.low="{Binding IsLowSpace}"
+                             Maximum="100"
+                             Value="{Binding UsedPercent}"
+                             Height="4"
+                             Width="88"
+                             HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding DetailText}"
+                           FontSize="9"
+                           Foreground="{DynamicResource TextTertiaryBrush}"
+                           MaxWidth="120"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <TextBlock Text="没有项目"
+                 IsVisible="{Binding ActiveTab.IsEmpty}"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center"
+                 FontSize="12"
+                 Foreground="{DynamicResource TextTertiaryBrush}" />
+
+      <ProgressBar Classes="loading"
+                   IsIndeterminate="True"
+                   VerticalAlignment="Top"
+                   IsVisible="{Binding ActiveTab.IsLoading}" />
+    </Grid>
+
+  </Grid>
+</UserControl>

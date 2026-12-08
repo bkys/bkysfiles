@@ -1,0 +1,48 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BkysFiles.Views.TextPromptWindow"
+        Title="输入"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+  <Grid Margin="22,20,22,18" RowDefinitions="Auto,Auto,Auto,Auto">
+    <TextBlock x:Name="MessageText"
+               FontSize="12.5"
+               Foreground="{DynamicResource TextSecondaryBrush}"
+               TextWrapping="Wrap" />
+
+    <TextBox x:Name="ValueBox"
+             Grid.Row="1"
+             Margin="0,12,0,0"
+             Height="34"
+             FontSize="13" />
+
+    <TextBlock x:Name="ErrorText"
+               Grid.Row="2"
+               Margin="0,6,0,0"
+               FontSize="11.5"
+               Foreground="{DynamicResource DangerBrush}"
+               IsVisible="False" />
+
+    <StackPanel Grid.Row="3"
+                Margin="0,18,0,0"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button x:Name="CancelButton"
+              Content="取消"
+              Width="82"
+              Height="32"
+              Click="OnCancelClick" />
+      <Button x:Name="OkButton"
+              Content="确定"
+              Width="82"
+              Height="32"
+              Classes="accent"
+              Click="OnOkClick" />
+    </StackPanel>
+  </Grid>
+</Window>
