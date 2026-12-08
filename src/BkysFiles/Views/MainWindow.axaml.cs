@@ -110,6 +110,24 @@ public partial class MainWindow : Window
                  && _viewModel?.IsSettingsOpen == true)
         {
             EnsureSettingsPanel();
+            ApplySettingsHeight();
+        }
+    }
+
+    /// <summary>设置面板高度固定为桌面总高度的 2/3。</summary>
+    private void ApplySettingsHeight()
+    {
+        try
+        {
+            var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            if (screen is null) return;
+
+            var height = screen.Bounds.Height / screen.Scaling * 2.0 / 3.0;
+            if (height > 0) SettingsCard.Height = height;
+        }
+        catch
+        {
+            // 屏幕信息不可用时保持默认高度
         }
     }
 
