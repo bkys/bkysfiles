@@ -268,6 +268,51 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>计算当前视图中所有文件夹的总大小（Ctrl+点击“计算大小”）。</summary>
+    public async Task CalculateAllFolderSizesAsync()
+    {
+        var folders = ItemsView?.OfType<FileItem>()
+            .Where(item => item.ShowSizeAction)
+            .ToList() ?? new List<FileItem>();
+
+        if (folders.Count == 0)
+        {
+            _reportStatus("当前没有需要计算大小的文件夹");
+            return;
+        }
+
+        _reportStatus($"正在计算 {folders.Count} 个文件夹的大小…");
+
+        long totalSize = 0;
+        var completed = 0;
+        var failed = 0;
+
+        foreach (var folder in folders)
+        {
+            folder.IsCalculatingSize = true;
+
+            try
+            {
+                var size = await Task.Run(() => FileSystemService.CalculateDirectorySize(folder.FullPath));
+                folder.SetComputedSize(size);
+                totalSize += size;
+                completed++;
+            }
+            catch
+            {
+                failed++;
+            }
+            finally
+            {
+                folder.IsCalculatingSize = false;
+            }
+        }
+
+        var message = $"已计算 {completed} 个文件夹，合计 {Formats.Size(totalSize)}";
+        if (failed > 0) message += $"，{failed} 个计算失败";
+        _reportStatus(message);
+    }
+
     /// <summary>首次显示该标签时加载目录内容；重复调用复用同一个加载任务。</summary>
     public Task EnsureLoadedAsync()
     {
@@ -671,6 +716,12 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
 
     public async Task NewFolderAsync()
     {
+        if (IsMyComputer)
+        {
+            _reportStatus("请先进入具体文件夹");
+            return;
+        }
+
         var name = await DialogService.PromptAsync("新建文件夹", "输入文件夹名称", "新建文件夹");
         if (string.IsNullOrWhiteSpace(name)) return;
 
@@ -690,6 +741,88 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             _reportStatus($"新建文件夹失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>新建常用类型的空文件（.zip 为空压缩包）。</summary>
+    public async Task NewFileAsync(string extension, string defaultName)
+    {
+        if (IsMyComputer)
+        {
+            _reportStatus("请先进入具体文件夹");
+            return;
+        }
+
+        if (!extension.StartsWith('.')) extension = "." + extension;
+
+        var name = await DialogService.PromptAsync("新建文件", "输入文件名", defaultName);
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        name = name.Trim();
+        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            _reportStatus("文件名包含非法字符");
+            return;
+        }
+
+        if (!Path.HasExtension(name)) name += extension;
+
+        try
+        {
+            var target = FileOperations.GetUniquePath(Path.Combine(CurrentPath, name), isDirectory: false);
+            FileOperations.CreateFile(target, Path.GetExtension(target));
+            _reportStatus($"已创建文件：{Path.GetFileName(target)}");
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _reportStatus($"新建文件失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>新建指向指定目标的快捷方式。</summary>
+    public async Task NewShortcutAsync()
+    {
+        if (IsMyComputer)
+        {
+            _reportStatus("请先进入具体文件夹");
+            return;
+        }
+
+        var initialTarget = SelectedItem?.FullPath ?? CurrentPath;
+        var target = await DialogService.PromptAsync(
+            "新建快捷方式", "输入快捷方式指向的目标路径", initialTarget, allowPath: true);
+        if (string.IsNullOrWhiteSpace(target)) return;
+
+        target = target.Trim().Trim('"');
+        if (!File.Exists(target) && !Directory.Exists(target))
+        {
+            _reportStatus("目标路径不存在");
+            return;
+        }
+
+        try
+        {
+            string shortcutName;
+            if (Directory.Exists(target))
+            {
+                var folderName = new DirectoryInfo(target).Name;
+                shortcutName = string.IsNullOrWhiteSpace(folderName) ? "新建快捷方式" : folderName;
+            }
+            else
+            {
+                shortcutName = Path.GetFileNameWithoutExtension(target) + " - 快捷方式";
+            }
+
+            var lnk = FileOperations.GetUniquePath(
+                Path.Combine(CurrentPath, shortcutName + ".lnk"), isDirectory: false);
+            FileOperations.CreateShortcut(lnk, target);
+            _reportStatus($"已创建快捷方式：{Path.GetFileName(lnk)}");
+            await RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            _reportStatus($"新建快捷方式失败：{ex.Message}");
         }
     }
 

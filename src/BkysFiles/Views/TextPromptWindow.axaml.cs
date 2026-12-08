@@ -12,8 +12,11 @@ public partial class TextPromptWindow : Window
         InitializeComponent();
     }
 
-    private TextPromptWindow(string title, string message, string initialValue) : this()
+    private readonly bool _allowPath;
+
+    private TextPromptWindow(string title, string message, string initialValue, bool allowPath) : this()
     {
+        _allowPath = allowPath;
         Title = title;
         MessageText.Text = message;
         ValueBox.Text = initialValue;
@@ -27,9 +30,10 @@ public partial class TextPromptWindow : Window
         KeyDown += OnWindowKeyDown;
     }
 
-    public static async Task<string?> ShowAsync(Window owner, string title, string message, string initialValue)
+    public static async Task<string?> ShowAsync(
+        Window owner, string title, string message, string initialValue, bool allowPath = false)
     {
-        var window = new TextPromptWindow(title, message, initialValue);
+        var window = new TextPromptWindow(title, message, initialValue, allowPath);
         return await window.ShowDialog<string?>(owner);
     }
 
@@ -67,7 +71,7 @@ public partial class TextPromptWindow : Window
             return;
         }
 
-        if (value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        if (!_allowPath && value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
             ShowError("名称包含非法字符");
             return;

@@ -50,6 +50,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             OnPropertyChanged(nameof(HasNoFavorites));
         };
 
+        NetworkLocations.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasNoNetworkLocations));
+        };
+
         _autoRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         _autoRefreshTimer.Tick += OnAutoRefreshTick;
     }
@@ -65,6 +70,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public bool HasFavorites => Favorites.Count > 0;
 
     public bool HasNoFavorites => Favorites.Count == 0;
+
+    /// <summary>用户添加的网络位置（UNC 路径）。</summary>
+    public ObservableCollection<SidebarItem> NetworkLocations { get; } = new();
+
+    public bool HasNoNetworkLocations => NetworkLocations.Count == 0;
 
     public ObservableCollection<SidebarItem> Drives { get; } = new();
 
@@ -330,6 +340,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _settings.DualPane = IsDualPane;
         _settings.PreviewVisible = IsPreviewVisible;
         _settings.Favorites = Favorites.Select(item => item.Path).ToList();
+        _settings.NetworkLocations = NetworkLocations.Select(item => item.Path).ToList();
 
         if (window.WindowState == WindowState.Normal)
         {
@@ -503,6 +514,137 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return true;
     }
 
+    /// <summary>添加网络位置（UNC 目录）。</summary>
+    public async Task AddNetworkLocationAsync()
+    {
+        var input = await DialogService.PromptAsync(
+            "添加网络位置", @"输入网络文件夹路径，例如 \\server\share", "\\\\", allowPath: true);
+        if (string.IsNullOrWhiteSpace(input)) return;
+
+        var path = input.Trim().Trim('"').TrimEnd(Path.DirectorySeparatorChar);
+        if (!path.StartsWith(@"\\", StringComparison.Ordinal) || path.Length <= 2)
+        {
+            SetStatus(@"请输入以 \\ 开头的网络路径");
+            return;
+        }
+
+        if (NetworkLocations.Any(item =>
+                string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase)))
+        {
+            SetStatus("该网络位置已存在");
+            return;
+        }
+
+        var accessible = await Task.Run(() => Directory.Exists(path));
+        if (!accessible)
+        {
+            SetStatus("无法访问该网络位置，请检查路径或网络连接");
+            return;
+        }
+
+        var item = new SidebarItem(FileSystemService.GetDisplayName(path), path, "\uE8CE");
+        NetworkLocations.Add(item);
+        PersistNetworkLocations();
+        SetStatus($"已添加网络位置：{item.Name}");
+    }
+
+    /// <summary>映射网络驱动器，例如 Z: \\server\share。</summary>
+    public async Task MapNetworkDriveAsync()
+    {
+        var freeLetter = FindFreeDriveLetter();
+        var input = await DialogService.PromptAsync(
+            "映射网络驱动器",
+            @"输入 盘符: 网络路径，例如 Z: \\server\share",
+            $"{freeLetter}: \\\\", allowPath: true);
+        if (string.IsNullOrWhiteSpace(input)) return;
+
+        var text = input.Trim();
+        var colon = text.IndexOf(':');
+        if (colon != 1)
+        {
+            SetStatus("格式不正确，请按“Z: \\\\服务器\\共享”格式输入");
+            return;
+        }
+
+        var drive = char.ToUpperInvariant(text[0]);
+        if (drive < 'A' || drive > 'Z')
+        {
+            SetStatus("盘符必须是 A-Z 中的一个字母");
+            return;
+        }
+
+        var remote = text[(colon + 1)..].Trim().Trim('"').TrimEnd(Path.DirectorySeparatorChar);
+        if (!remote.StartsWith(@"\\", StringComparison.Ordinal) || remote.Length <= 2)
+        {
+            SetStatus(@"网络路径必须以 \\ 开头");
+            return;
+        }
+
+        var occupied = DriveInfo.GetDrives().Any(d =>
+            char.ToUpperInvariant(d.Name[0]) == drive);
+        if (occupied)
+        {
+            SetStatus($"{drive}: 盘符已被占用");
+            return;
+        }
+
+        try
+        {
+            await Task.Run(() => FileSystemService.MapNetworkDrive(drive.ToString(), remote));
+            RefreshDrives();
+            SetStatus($"已将 {remote} 映射为 {drive}:");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"映射失败：{ex.Message}");
+        }
+    }
+
+    public void RemoveNetworkLocation(SidebarItem item)
+    {
+        if (!NetworkLocations.Remove(item)) return;
+
+        PersistNetworkLocations();
+        SetStatus($"已移除网络位置：{item.Name}");
+    }
+
+    private void PersistNetworkLocations()
+    {
+        _settings.NetworkLocations = NetworkLocations.Select(item => item.Path).ToList();
+        SettingsService.Save(_settings);
+    }
+
+    private void RefreshDrives()
+    {
+        Drives.Clear();
+        foreach (var item in FileSystemService.GetDrives())
+        {
+            Drives.Add(item);
+        }
+
+        _ = LoadSidebarIconsAsync();
+    }
+
+    private static char FindFreeDriveLetter()
+    {
+        try
+        {
+            var used = new HashSet<char>(DriveInfo.GetDrives()
+                .Select(d => char.ToUpperInvariant(d.Name[0])));
+
+            for (var letter = 'Z'; letter >= 'D'; letter--)
+            {
+                if (!used.Contains(letter)) return letter;
+            }
+        }
+        catch
+        {
+            // 枚举驱动器失败时回退到 Z
+        }
+
+        return 'Z';
+    }
+
     private async Task RefreshAllTabsAsync()
     {
         foreach (var pane in new[] { LeftPane, RightPane })
@@ -562,6 +704,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             var item = new SidebarItem(FileSystemService.GetDisplayName(path), path, "\uE735") { IsFavorite = true };
             Favorites.Add(item);
+        }
+
+        NetworkLocations.Clear();
+        foreach (var path in _settings.NetworkLocations)
+        {
+            if (string.IsNullOrWhiteSpace(path)) continue;
+
+            var normalized = path.Trim().TrimEnd(Path.DirectorySeparatorChar);
+            if (NetworkLocations.Any(item =>
+                    string.Equals(item.Path, normalized, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            NetworkLocations.Add(new SidebarItem(
+                FileSystemService.GetDisplayName(normalized), normalized, "\uE8CE"));
         }
     }
 

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using BkysFiles.Models;
 
 namespace BkysFiles.Services;
@@ -232,6 +234,43 @@ public static class FileSystemService
 
         return result;
     }
+
+    /// <summary>将网络共享映射为本地盘符（持久连接）。</summary>
+    public static void MapNetworkDrive(string driveLetter, string remotePath)
+    {
+        var letter = driveLetter.Trim().TrimEnd(':').ToUpperInvariant();
+        if (letter.Length != 1 || letter[0] < 'A' || letter[0] > 'Z')
+        {
+            throw new ArgumentException("盘符必须是 A-Z 中的一个字母");
+        }
+
+        var resource = new NetResource
+        {
+            Type = 1, // RESOURCETYPE_DISK
+            LocalName = letter + ":",
+            RemoteName = remotePath
+        };
+
+        var result = WNetAddConnection2(ref resource, null, null, 0);
+        if (result != 0) throw new Win32Exception(result);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NetResource
+    {
+        public int Scope;
+        public int Type;
+        public int DisplayType;
+        public int Usage;
+        public string? LocalName;
+        public string? RemoteName;
+        public string? Comment;
+        public string? Provider;
+    }
+
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
+    private static extern int WNetAddConnection2(
+        ref NetResource netResource, string? password, string? username, int flags);
 
     public static string GetDisplayName(string path)
     {

@@ -169,6 +169,33 @@ public partial class MainWindow : Window
         if (item is not null) _viewModel.RemoveFavorite(item);
     }
 
+    private void OnNetworkLocationClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null) return;
+        if (sender is Button { DataContext: SidebarItem item })
+        {
+            _viewModel.NavigateActive(item.Path);
+        }
+    }
+
+    private void OnRemoveNetworkLocationClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null) return;
+
+        var item = (sender as Control)?.DataContext as SidebarItem;
+        if (item is not null) _viewModel.RemoveNetworkLocation(item);
+    }
+
+    private void OnAddNetworkLocationMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null) _ = _viewModel.AddNetworkLocationAsync();
+    }
+
+    private void OnMapNetworkDriveMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not null) _ = _viewModel.MapNetworkDriveAsync();
+    }
+
     private void OnSettingsClick(object? sender, RoutedEventArgs e)
     {
         _viewModel?.OpenSettingsCommand.Execute(null);

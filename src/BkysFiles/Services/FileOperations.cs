@@ -1,5 +1,8 @@
 namespace BkysFiles.Services;
 
+using System.Reflection;
+using System.Runtime.InteropServices;
+
 public static class FileOperations
 {
     public static async Task<string> PasteAsync(
@@ -102,6 +105,52 @@ public static class FileOperations
         {
             cancellationToken.ThrowIfCancellationRequested();
             CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)), cancellationToken);
+        }
+    }
+
+    /// <summary>创建空文件；.zip 会生成合法的空压缩包。</summary>
+    public static void CreateFile(string path, string extension)
+    {
+        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+
+        if (string.Equals(extension, ".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            using var archive = new System.IO.Compression.ZipArchive(
+                stream, System.IO.Compression.ZipArchiveMode.Create);
+        }
+    }
+
+    /// <summary>通过 WScript.Shell 创建指向目标路径的 .lnk 快捷方式。</summary>
+    public static void CreateShortcut(string shortcutPath, string targetPath)
+    {
+        var shellType = Type.GetTypeFromProgID("WScript.Shell")
+            ?? throw new InvalidOperationException("系统未提供 WScript.Shell 组件");
+
+        var shell = Activator.CreateInstance(shellType)
+            ?? throw new InvalidOperationException("无法创建 WScript.Shell 实例");
+
+        try
+        {
+            var shortcut = shellType.InvokeMember(
+                "CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { shortcutPath })
+                ?? throw new InvalidOperationException("无法创建快捷方式对象");
+
+            var shortcutType = shortcut.GetType();
+            shortcutType.InvokeMember(
+                "TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath });
+
+            var workingDirectory = Directory.Exists(targetPath) ? targetPath : Path.GetDirectoryName(targetPath);
+            if (!string.IsNullOrEmpty(workingDirectory))
+            {
+                shortcutType.InvokeMember(
+                    "WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDirectory });
+            }
+
+            shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+        }
+        finally
+        {
+            if (Marshal.IsComObject(shell)) Marshal.ReleaseComObject(shell);
         }
     }
 

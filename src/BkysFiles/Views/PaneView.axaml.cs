@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BkysFiles.Models;
@@ -275,15 +277,59 @@ public partial class PaneView : UserControl
         row.Height = row.DataContext is FileItem { IsDrive: true } ? 48 : 30;
     }
 
-    private void OnCalculateSizeClick(object? sender, RoutedEventArgs e)
+    private void OnNewFolderMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane?.ActiveTab is { } tab) _ = tab.NewFolderAsync();
+    }
+
+    private void OnNewShortcutMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (Pane?.ActiveTab is { } tab) _ = tab.NewShortcutAsync();
+    }
+
+    private void OnNewFileMenuClick(object? sender, RoutedEventArgs e)
     {
         if (Pane?.ActiveTab is not { } tab) return;
+        if (sender is not MenuItem { Tag: string extension }) return;
 
-        if (sender is Control { DataContext: FileItem folder })
+        var defaultName = extension switch
+        {
+            ".txt" => "新建文本文档.txt",
+            ".md" => "新建 Markdown 文档.md",
+            ".bat" => "新建批处理文件.bat",
+            ".zip" => "新建压缩文件.zip",
+            _ => "新建文件" + extension
+        };
+
+        _ = tab.NewFileAsync(extension, defaultName);
+    }
+
+    private void OnAddNetworkLocationMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (MainViewModel is { } viewModel) _ = viewModel.AddNetworkLocationAsync();
+    }
+
+    private void OnMapNetworkDriveMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (MainViewModel is { } viewModel) _ = viewModel.MapNetworkDriveAsync();
+    }
+
+    private void OnCalculateSizePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (Pane?.ActiveTab is not { } tab) return;
+        if (sender is not Control { DataContext: FileItem folder }) return;
+        if (!e.GetCurrentPoint(null).Properties.IsLeftButtonPressed) return;
+
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            _ = tab.CalculateAllFolderSizesAsync();
+        }
+        else
         {
             _ = tab.CalculateFolderSizeAsync(folder);
-            e.Handled = true;
         }
+
+        e.Handled = true;
     }
 
     private void OnGridSorting(object? sender, DataGridColumnEventArgs e)
@@ -464,23 +510,24 @@ public partial class PaneView : UserControl
         var flyout = new MenuFlyout();
 
         flyout.Items.Add(MakeItem("新建文件夹", () => _ = tab.NewFolderAsync(),
-            new KeyGesture(Key.N, KeyModifiers.Control | KeyModifiers.Shift)));
+            new KeyGesture(Key.N, KeyModifiers.Control | KeyModifiers.Shift), "\uE8B7"));
         flyout.Items.Add(MakeItem("粘贴", () => _ = tab.PasteAsync(),
-            new KeyGesture(Key.V, KeyModifiers.Control)));
-        flyout.Items.Add(MakeItem("刷新", () => _ = tab.RefreshAsync(), new KeyGesture(Key.F5)));
+            new KeyGesture(Key.V, KeyModifiers.Control), "\uE77F"));
+        flyout.Items.Add(MakeItem("刷新", () => _ = tab.RefreshAsync(),
+            new KeyGesture(Key.F5), "\uE72C"));
 
         flyout.Items.Add(new Separator());
 
         flyout.Items.Add(MakeItem(
             viewModel.ShowHidden ? "隐藏隐藏文件" : "显示隐藏文件",
-            () => viewModel.ToggleHiddenCommand.Execute(null)));
+            () => viewModel.ToggleHiddenCommand.Execute(null), null, "\uE7B3"));
         flyout.Items.Add(MakeItem(
             viewModel.IsDualPane ? "切换为单栏" : "切换为双栏",
-            () => viewModel.ToggleDualPaneCommand.Execute(null)));
+            () => viewModel.ToggleDualPaneCommand.Execute(null), null, "\uE8A9"));
         flyout.Items.Add(MakeItem(
             viewModel.IsPreviewVisible ? "隐藏预览面板" : "显示预览面板",
-            () => viewModel.TogglePreviewCommand.Execute(null)));
-        flyout.Items.Add(MakeItem("切换主题", () => viewModel.ToggleThemeCommand.Execute(null)));
+            () => viewModel.TogglePreviewCommand.Execute(null), null, "\uE8A1"));
+        flyout.Items.Add(MakeItem("切换主题", () => viewModel.ToggleThemeCommand.Execute(null), null, "\uE706"));
 
         if (sender is Control control)
         {
@@ -737,37 +784,40 @@ public partial class PaneView : UserControl
 
     private void BuildFileMenu(MenuFlyout flyout, PaneViewModel pane, DirectoryViewModel tab, FileItem file)
     {
-        flyout.Items.Add(MakeItem("打开", () => tab.Open(file), new KeyGesture(Key.Enter)));
+        flyout.Items.Add(MakeItem("打开", () => tab.Open(file),
+            new KeyGesture(Key.Enter), "\uE8E5"));
 
         if (file.IsDirectory)
         {
-            flyout.Items.Add(MakeItem("在新标签页中打开", () => _ = pane.AddTabAsync(file.FullPath)));
+            flyout.Items.Add(MakeItem("在新标签页中打开", () => _ = pane.AddTabAsync(file.FullPath),
+                null, "\uE8A7"));
         }
         else
         {
-            flyout.Items.Add(MakeItem("打开方式…", () => tab.OpenWith(file)));
+            flyout.Items.Add(MakeItem("打开方式…", () => tab.OpenWith(file), null, "\uE7AC"));
         }
 
         flyout.Items.Add(new Separator());
         flyout.Items.Add(MakeItem("复制", tab.CopySelection,
-            new KeyGesture(Key.C, KeyModifiers.Control)));
+            new KeyGesture(Key.C, KeyModifiers.Control), "\uE8C8"));
         flyout.Items.Add(MakeItem("剪切", tab.CutSelection,
-            new KeyGesture(Key.X, KeyModifiers.Control)));
+            new KeyGesture(Key.X, KeyModifiers.Control), "\uE8C6"));
         flyout.Items.Add(MakeItem("粘贴", () => _ = tab.PasteAsync(),
-            new KeyGesture(Key.V, KeyModifiers.Control)));
+            new KeyGesture(Key.V, KeyModifiers.Control), "\uE77F"));
 
         flyout.Items.Add(new Separator());
-        flyout.Items.Add(MakeItem("重命名", () => _ = tab.RenameAsync(), new KeyGesture(Key.F2)));
+        flyout.Items.Add(MakeItem("重命名", () => _ = tab.RenameAsync(),
+            new KeyGesture(Key.F2), "\uE8AC"));
         flyout.Items.Add(MakeItem("移到回收站", () => _ = tab.DeleteAsync(),
-            new KeyGesture(Key.Delete)));
+            new KeyGesture(Key.Delete), "\uE74D"));
         flyout.Items.Add(MakeItem("永久删除", () => _ = tab.DeletePermanentlyAsync(),
-            new KeyGesture(Key.Delete, KeyModifiers.Shift)));
+            new KeyGesture(Key.Delete, KeyModifiers.Shift), "\uE74D"));
 
         flyout.Items.Add(new Separator());
         flyout.Items.Add(MakeItem("复制路径", () => _ = tab.CopyPathAsync(),
-            new KeyGesture(Key.C, KeyModifiers.Control | KeyModifiers.Shift)));
+            new KeyGesture(Key.C, KeyModifiers.Control | KeyModifiers.Shift), "\uE71B"));
         flyout.Items.Add(MakeItem("属性", () => tab.ShowProperties(file),
-            new KeyGesture(Key.Enter, KeyModifiers.Alt)));
+            new KeyGesture(Key.Enter, KeyModifiers.Alt), "\uE946"));
     }
 
     private void BuildBackgroundMenu(MenuFlyout flyout, DirectoryViewModel tab)
@@ -775,25 +825,60 @@ public partial class PaneView : UserControl
         var viewModel = MainViewModel;
 
         flyout.Items.Add(MakeItem("新建文件夹", () => _ = tab.NewFolderAsync(),
-            new KeyGesture(Key.N, KeyModifiers.Control | KeyModifiers.Shift)));
+            new KeyGesture(Key.N, KeyModifiers.Control | KeyModifiers.Shift), "\uE8B7"));
         flyout.Items.Add(MakeItem("粘贴", () => _ = tab.PasteAsync(),
-            new KeyGesture(Key.V, KeyModifiers.Control)));
-        flyout.Items.Add(MakeItem("刷新", () => _ = tab.RefreshAsync(), new KeyGesture(Key.F5)));
+            new KeyGesture(Key.V, KeyModifiers.Control), "\uE77F"));
+        flyout.Items.Add(MakeItem("刷新", () => _ = tab.RefreshAsync(),
+            new KeyGesture(Key.F5), "\uE72C"));
 
         if (viewModel is not null)
         {
             flyout.Items.Add(new Separator());
             flyout.Items.Add(MakeItem(
                 viewModel.ShowHidden ? "隐藏隐藏文件" : "显示隐藏文件",
-                () => viewModel.ToggleHiddenCommand.Execute(null)));
+                () => viewModel.ToggleHiddenCommand.Execute(null), null, "\uE7B3"));
         }
     }
 
-    private static MenuItem MakeItem(string header, Action action, KeyGesture? gesture = null)
+    private static MenuItem MakeItem(string header, Action action, KeyGesture? gesture = null, string? glyph = null)
     {
-        var item = new MenuItem { Header = header };
+        var item = new MenuItem
+        {
+            Header = MakeMenuHeader(header, glyph)
+        };
+        AutomationProperties.SetName(item, header);
+
         if (gesture is not null) item.InputGesture = gesture;
         item.Click += (_, _) => action();
         return item;
+    }
+
+    /// <summary>菜单项标题：图标 + 文字；无图标时保留同宽空位，保证文字对齐。</summary>
+    private static Control MakeMenuHeader(string text, string? glyph)
+    {
+        var panel = new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal,
+            Spacing = 7,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+        };
+
+        var icon = new TextBlock
+        {
+            Text = glyph ?? string.Empty,
+            Width = 16,
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+        };
+        icon.Classes.Add("menuGlyph");
+        panel.Children.Add(icon);
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = text,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
+        });
+
+        return panel;
     }
 }

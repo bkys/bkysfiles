@@ -45,6 +45,9 @@ public sealed class AppSettings
 
     public List<string> Favorites { get; set; } = new();
 
+    /// <summary>手动添加的网络位置（UNC 路径）。</summary>
+    public List<string> NetworkLocations { get; set; } = new();
+
     public List<string> LeftTabs { get; set; } = new();
 
     public List<string> RightTabs { get; set; } = new();
