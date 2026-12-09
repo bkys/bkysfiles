@@ -42,8 +42,12 @@ public partial class MainWindow : Window
         KeyDown += OnWindowKeyDown;
 
         DragDrop.SetAllowDrop(FavoritesList, true);
-        FavoritesList.AddHandler(DragDrop.DragOverEvent, OnFavoritesDragOver);
-        FavoritesList.AddHandler(DragDrop.DropEvent, OnFavoritesDrop);
+        DragDrop.SetAllowDrop(QuickAccessList, true);
+        foreach (var list in new[] { FavoritesList, QuickAccessList })
+        {
+            list.AddHandler(DragDrop.DragOverEvent, OnSidebarListDragOver);
+            list.AddHandler(DragDrop.DropEvent, OnSidebarListDrop);
+        }
     }
 
     private PaneView ActivePaneView =>
@@ -240,36 +244,6 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void OnFavoritesDragOver(object? sender, DragEventArgs e)
-    {
-        var paths = FileDragDrop.GetPaths(e.Data);
-        e.DragEffects = paths is not null && paths.Any(Directory.Exists)
-            ? DragDropEffects.Copy
-            : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void OnFavoritesDrop(object? sender, DragEventArgs e)
-    {
-        if (_viewModel is null) return;
-
-        var paths = FileDragDrop.GetPaths(e.Data);
-        if (paths is null) return;
-
-        e.Handled = true;
-
-        var added = 0;
-        foreach (var path in paths.Where(Directory.Exists))
-        {
-            if (_viewModel.AddFavoritePath(path)) added++;
-        }
-
-        if (added == 0)
-        {
-            _viewModel.SetStatus("只能把文件夹拖入收藏夹");
-        }
-    }
-
     /// <summary>应用已保存的侧边栏分区顺序、显示与收起状态。</summary>
     private void ApplySidebarLayout()
     {
@@ -356,13 +330,26 @@ public partial class MainWindow : Window
 
     private void OnSidebarHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is not Border header || header.Parent is not StackPanel section) return;
+        if (FindSectionHeader(e.Source) is not { } header) return;
+        if (header.Parent is not StackPanel section) return;
         if (!e.GetCurrentPoint(SidebarSections).Properties.IsLeftButtonPressed) return;
 
         _sidebarDragSection = section;
         _sidebarDragStart = e.GetPosition(SidebarSections);
         _sidebarDragging = false;
-        e.Pointer.Capture(header);
+        // 捕获在稳定的父容器上，避免分区重排导致捕获丢失
+        e.Pointer.Capture(SidebarSections);
+    }
+
+    private static Border? FindSectionHeader(object? source)
+    {
+        var current = source as Control;
+        while (current is not null)
+        {
+            if (current is Border border && border.Classes.Contains("sectionHeader")) return border;
+            current = current.Parent as Control;
+        }
+        return null;
     }
 
     private void OnSidebarHeaderPointerMoved(object? sender, PointerEventArgs e)
@@ -399,6 +386,11 @@ public partial class MainWindow : Window
 
         if (target is null) return;
 
+        ReorderSidebarSection(section, position, target, targetTop, targetHeight);
+    }
+
+    private void ReorderSidebarSection(StackPanel section, Point position, StackPanel target, double targetTop, double targetHeight)
+    {
         // 移动分区期间会触发 PointerCaptureLost，需要避免状态被提前清空
         _sidebarReordering = true;
         try
@@ -417,14 +409,38 @@ public partial class MainWindow : Window
 
     private void OnSidebarHeaderPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (_sidebarDragSection is null) return;
+        var section = _sidebarDragSection;
+        if (section is null) return;
 
         var changed = _sidebarDragging;
+        if (changed)
+        {
+            // 以松开鼠标时的位置为准，避免最后没有触发移动事件导致需要再点一下
+            ApplySidebarDrop(section, e.GetPosition(SidebarSections));
+        }
+
         _sidebarDragSection = null;
         _sidebarDragging = false;
         e.Pointer.Capture(null);
 
         if (changed) SaveSidebarLayout();
+    }
+
+    /// <summary>按松开位置把分区插入到目标分区的前或后。</summary>
+    private void ApplySidebarDrop(StackPanel section, Point position)
+    {
+        foreach (var child in SidebarSections.Children.OfType<StackPanel>())
+        {
+            if (!child.IsVisible || ReferenceEquals(child, section)) continue;
+
+            if (child.TranslatePoint(new Point(0, 0), SidebarSections) is not { } origin) continue;
+
+            if (position.Y >= origin.Y && position.Y <= origin.Y + child.Bounds.Height)
+            {
+                ReorderSidebarSection(section, position, child, origin.Y, child.Bounds.Height);
+                return;
+            }
+        }
     }
 
     private void OnSidebarHeaderPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
@@ -475,6 +491,68 @@ public partial class MainWindow : Window
         settings.CollapsedSidebarSections = string.Empty;
         SettingsService.Save(settings);
         ApplySidebarLayout();
+    }
+
+    /// <summary>拖到快速访问/收藏夹条目上时把文件复制到对应目录；拖到收藏夹空白处则添加收藏。</summary>
+    private void OnSidebarListDragOver(object? sender, DragEventArgs e)
+    {
+        var paths = FileDragDrop.GetPaths(e.Data);
+        if (paths is null)
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        if (FindSidebarButtonItem(e.Source) is not null)
+        {
+            e.DragEffects = DragDropEffects.Copy;
+        }
+        else
+        {
+            e.DragEffects = ReferenceEquals(sender, FavoritesList) && paths.Any(Directory.Exists)
+                ? DragDropEffects.Copy
+                : DragDropEffects.None;
+        }
+
+        e.Handled = true;
+    }
+
+    private async void OnSidebarListDrop(object? sender, DragEventArgs e)
+    {
+        var paths = FileDragDrop.GetPaths(e.Data);
+        if (paths is null || _viewModel is null) return;
+
+        e.Handled = true;
+
+        if (FindSidebarButtonItem(e.Source) is { } item)
+        {
+            if (_viewModel.ActiveTab is { } tab)
+            {
+                await tab.TransferAsync(paths, item.Path, copy: true);
+            }
+            return;
+        }
+
+        if (!ReferenceEquals(sender, FavoritesList)) return;
+
+        var added = 0;
+        foreach (var path in paths.Where(Directory.Exists))
+        {
+            if (_viewModel.AddFavoritePath(path)) added++;
+        }
+
+        if (added == 0)
+        {
+            _viewModel.SetStatus("只能把文件夹拖入收藏夹");
+        }
+    }
+
+    private static SidebarItem? FindSidebarButtonItem(object? source)
+    {
+        var control = source as Control;
+        var button = control as Button ?? control?.FindAncestorOfType<Button>();
+        return button?.DataContext as SidebarItem;
     }
 
     private StackPanel? GetSidebarSection(string key) => key switch

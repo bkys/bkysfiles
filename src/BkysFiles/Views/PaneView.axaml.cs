@@ -6,6 +6,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BkysFiles.Models;
@@ -505,13 +506,21 @@ public partial class PaneView : UserControl
     private void OnBookmarkDragOver(object? sender, DragEventArgs e)
     {
         var paths = FileDragDrop.GetPaths(e.Data);
-        e.DragEffects = paths is not null && paths.Any(Directory.Exists)
+        if (paths is null)
+        {
+            e.DragEffects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        // 拖到某个收藏项上时复制到该项目录；拖到空白处仍作为添加收藏
+        e.DragEffects = FindBookmarkItem(e.Source) is not null || paths.Any(Directory.Exists)
             ? DragDropEffects.Copy
             : DragDropEffects.None;
         e.Handled = true;
     }
 
-    private void OnBookmarkDrop(object? sender, DragEventArgs e)
+    private async void OnBookmarkDrop(object? sender, DragEventArgs e)
     {
         if (MainViewModel is not { } viewModel) return;
 
@@ -519,6 +528,15 @@ public partial class PaneView : UserControl
         if (paths is null) return;
 
         e.Handled = true;
+
+        if (FindBookmarkItem(e.Source) is { } item)
+        {
+            if (Pane?.ActiveTab is { } tab)
+            {
+                await tab.TransferAsync(paths, item.Path, copy: true);
+            }
+            return;
+        }
 
         var added = 0;
         foreach (var path in paths.Where(Directory.Exists))
@@ -530,6 +548,13 @@ public partial class PaneView : UserControl
         {
             viewModel.SetStatus("只能把文件夹拖入收藏栏");
         }
+    }
+
+    private static SidebarItem? FindBookmarkItem(object? source)
+    {
+        var control = source as Control;
+        var button = control as Button ?? control?.FindAncestorOfType<Button>();
+        return button?.DataContext as SidebarItem;
     }
 
     private void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
@@ -826,7 +851,9 @@ public partial class PaneView : UserControl
 
         try
         {
-            var data = FileDragDrop.Create(paths);
+            // 同时提供系统文件格式，支持拖到资源管理器、桌面、任务栏等位置
+            var storageItems = await CreateStorageItemsAsync(paths);
+            var data = FileDragDrop.Create(paths, storageItems);
             await DragDrop.DoDragDrop(e, data, DragDropEffects.Move | DragDropEffects.Copy);
         }
         catch
@@ -837,6 +864,37 @@ public partial class PaneView : UserControl
         {
             _dragInProgress = false;
         }
+    }
+
+    private async Task<List<IStorageItem>> CreateStorageItemsAsync(IReadOnlyList<string> paths)
+    {
+        var items = new List<IStorageItem>();
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel is null) return items;
+
+        foreach (var path in paths)
+        {
+            try
+            {
+                IStorageItem? item;
+                if (Directory.Exists(path))
+                {
+                    item = await topLevel.StorageProvider.TryGetFolderFromPathAsync(path);
+                }
+                else
+                {
+                    item = await topLevel.StorageProvider.TryGetFileFromPathAsync(path);
+                }
+
+                if (item is not null) items.Add(item);
+            }
+            catch
+            {
+                // 跳过无法访问的路径
+            }
+        }
+
+        return items;
     }
 
     private void OnFilesPointerReleased(object? sender, PointerReleasedEventArgs e)

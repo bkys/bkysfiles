@@ -82,9 +82,9 @@
         <StackPanel Orientation="Horizontal" Spacing="2">
           <TextBlock Text="&#xE735;"
                      FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                     FontSize="12"
+                     FontSize="13"
                      Margin="4,0,6,0"
-                     Foreground="{DynamicResource AccentBrush}"
+                     Foreground="#F5C518"
                      VerticalAlignment="Center"
                      ToolTip.Tip="收藏夹" />
           <ItemsControl ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Favorites}">
@@ -96,6 +96,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="models:SidebarItem">
                 <Button Classes="bookmark"
+                        DragDrop.AllowDrop="True"
                         Click="OnBookmarkClick"
                         ToolTip.Tip="{Binding Path}">
                   <StackPanel Orientation="Horizontal" Spacing="6">

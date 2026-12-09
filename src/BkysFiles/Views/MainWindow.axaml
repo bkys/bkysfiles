@@ -100,15 +100,15 @@
               </MenuFlyout>
             </ScrollViewer.ContextFlyout>
 
-            <StackPanel x:Name="SidebarSections" Spacing="0">
-
-              <!-- 快速访问 -->
-              <StackPanel x:Name="SectionQuickAccess" Tag="QuickAccess">
-                <Border Classes="sectionHeader"
+            <StackPanel x:Name="SidebarSections" Spacing="0"
                         PointerPressed="OnSidebarHeaderPointerPressed"
                         PointerMoved="OnSidebarHeaderPointerMoved"
                         PointerReleased="OnSidebarHeaderPointerReleased"
                         PointerCaptureLost="OnSidebarHeaderPointerCaptureLost">
+
+              <!-- 快速访问 -->
+              <StackPanel x:Name="SectionQuickAccess" Tag="QuickAccess">
+                <Border Classes="sectionHeader">
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" Text="快速访问" Classes="sectionTitle" />
                     <Button Grid.Column="1"
@@ -116,6 +116,7 @@
                             Width="22"
                             Height="22"
                             Margin="0,8,4,0"
+                            Cursor="Arrow"
                             Click="OnToggleSidebarSectionClick"
                             ToolTip.Tip="收起/展开">
                       <TextBlock Text="&#xE70D;"
@@ -125,10 +126,11 @@
                   </Grid>
                 </Border>
                 <StackPanel x:Name="BodyQuickAccess" Spacing="0">
-              <ItemsControl ItemsSource="{Binding QuickAccess}">
+              <ItemsControl x:Name="QuickAccessList" ItemsSource="{Binding QuickAccess}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="models:SidebarItem">
                     <Button Classes="nav"
+                            DragDrop.AllowDrop="True"
                             Click="OnSidebarItemClick"
                             ToolTip.Tip="{Binding Path}">
                       <Grid ColumnDefinitions="22,*">
@@ -159,27 +161,15 @@
 
               <!-- 收藏夹 -->
               <StackPanel x:Name="SectionFavorites" Tag="Favorites">
-                <Border Classes="sectionHeader"
-                        PointerPressed="OnSidebarHeaderPointerPressed"
-                        PointerMoved="OnSidebarHeaderPointerMoved"
-                        PointerReleased="OnSidebarHeaderPointerReleased"
-                        PointerCaptureLost="OnSidebarHeaderPointerCaptureLost">
-                  <Grid ColumnDefinitions="*,Auto,Auto">
+                <Border Classes="sectionHeader">
+                  <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" Text="收藏夹" Classes="sectionTitle" />
                     <Button Grid.Column="1"
-                            Classes="icon"
-                            Width="22"
-                            Height="22"
-                            Margin="0,8,2,0"
-                            Content="&#xE710;"
-                            FontSize="10"
-                            Command="{Binding AddFavoriteCommand}"
-                            ToolTip.Tip="收藏当前文件夹" />
-                    <Button Grid.Column="2"
                             Classes="icon sectionChevron"
                             Width="22"
                             Height="22"
                             Margin="0,8,4,0"
+                            Cursor="Arrow"
                             Click="OnToggleSidebarSectionClick"
                             ToolTip.Tip="收起/展开">
                       <TextBlock Text="&#xE70D;"
@@ -193,6 +183,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="models:SidebarItem">
                     <Button Classes="nav"
+                            DragDrop.AllowDrop="True"
                             Click="OnFavoriteItemClick"
                             ToolTip.Tip="{Binding Path}">
                       <Button.ContextFlyout>
@@ -228,47 +219,15 @@
 
               <!-- 网络位置 -->
               <StackPanel x:Name="SectionNetwork" Tag="Network">
-                <Border Classes="sectionHeader"
-                        PointerPressed="OnSidebarHeaderPointerPressed"
-                        PointerMoved="OnSidebarHeaderPointerMoved"
-                        PointerReleased="OnSidebarHeaderPointerReleased"
-                        PointerCaptureLost="OnSidebarHeaderPointerCaptureLost">
-                  <Grid ColumnDefinitions="*,Auto,Auto">
+                <Border Classes="sectionHeader">
+                  <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" Text="网络位置" Classes="sectionTitle" />
                     <Button Grid.Column="1"
-                            Classes="icon"
-                            Width="22"
-                            Height="22"
-                            Margin="0,8,2,0"
-                            Content="&#xE710;"
-                            FontSize="10"
-                            ToolTip.Tip="添加网络位置或映射网络驱动器">
-                      <Button.Flyout>
-                        <MenuFlyout>
-                          <MenuItem Click="OnAddNetworkLocationMenuClick" AutomationProperties.Name="添加网络位置…">
-                            <MenuItem.Header>
-                              <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                <TextBlock Text="&#xE8CE;" Classes="menuGlyph" />
-                                <TextBlock Text="添加网络位置…" VerticalAlignment="Center" />
-                              </StackPanel>
-                            </MenuItem.Header>
-                          </MenuItem>
-                          <MenuItem Click="OnMapNetworkDriveMenuClick" AutomationProperties.Name="映射网络驱动器…">
-                            <MenuItem.Header>
-                              <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                <TextBlock Text="&#xE88E;" Classes="menuGlyph" />
-                                <TextBlock Text="映射网络驱动器…" VerticalAlignment="Center" />
-                              </StackPanel>
-                            </MenuItem.Header>
-                          </MenuItem>
-                        </MenuFlyout>
-                      </Button.Flyout>
-                    </Button>
-                    <Button Grid.Column="2"
                             Classes="icon sectionChevron"
                             Width="22"
                             Height="22"
                             Margin="0,8,4,0"
+                            Cursor="Arrow"
                             Click="OnToggleSidebarSectionClick"
                             ToolTip.Tip="收起/展开">
                       <TextBlock Text="&#xE70D;"
@@ -321,11 +280,7 @@
 
               <!-- 此电脑 -->
               <StackPanel x:Name="SectionDrives" Tag="Drives">
-                <Border Classes="sectionHeader"
-                        PointerPressed="OnSidebarHeaderPointerPressed"
-                        PointerMoved="OnSidebarHeaderPointerMoved"
-                        PointerReleased="OnSidebarHeaderPointerReleased"
-                        PointerCaptureLost="OnSidebarHeaderPointerCaptureLost">
+                <Border Classes="sectionHeader">
                   <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Grid.Column="0" Text="此电脑" Classes="sectionTitle" />
                     <Button Grid.Column="1"
@@ -333,6 +288,7 @@
                             Width="22"
                             Height="22"
                             Margin="0,8,4,0"
+                            Cursor="Arrow"
                             Click="OnToggleSidebarSectionClick"
                             ToolTip.Tip="收起/展开">
                       <TextBlock Text="&#xE70D;"
