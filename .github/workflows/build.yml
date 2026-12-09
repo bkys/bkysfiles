@@ -17,13 +17,61 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
+    # 版本号自动提交本身不再触发新的发布，避免循环
+    if: ${{ github.event_name != 'push' || github.ref_type != 'branch' || !startsWith(github.event.head_commit.message, 'chore: 发布') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - name: 确定并递增版本号
+        id: version
+        shell: pwsh
+        run: |
+          $content = Get-Content 'src/BkysFiles/BkysFiles.csproj' -Raw
+          $match = [regex]::Match($content, '<Version>([0-9]+\.[0-9]+\.[0-9]+)</Version>')
+          if (-not $match.Success) { throw '未在 csproj 中找到版本号' }
+
+          $version = $match.Groups[1].Value
+
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $version = $env:GITHUB_REF_NAME.TrimStart('v', 'V')
+          }
+          elseif ($env:GITHUB_EVENT_NAME -eq 'push' -and ($env:GITHUB_REF -eq 'refs/heads/main' -or $env:GITHUB_REF -eq 'refs/heads/master')) {
+            # 每次提交到主分支，小版本号自动加一
+            $parts = $version.Split('.')
+            $version = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
+            $content = $content -replace '<Version>[^<]+</Version>', "<Version>$version</Version>"
+            Set-Content -Path 'src/BkysFiles/BkysFiles.csproj' -Value $content -NoNewline
+          }
+
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+
+      - name: 生成中文更新说明
+        id: notes
+        shell: pwsh
+        run: |
+          $previous = $null
+          try { $previous = git describe --tags --abbrev=0 'HEAD^' 2>$null } catch { }
+          if (-not $previous) { $previous = git rev-list --max-parents=0 HEAD }
+
+          $entries = @(git log --pretty=format:"- %s" "$previous..HEAD")
+          if ($entries.Count -eq 0) {
+            $body = '本次发布包含若干改进与修复。'
+          } else {
+            $body = "本次更新内容：`n`n" + ($entries -join "`n")
+          }
+
+          $delimiter = 'NOTES_' + [guid]::NewGuid().ToString('N')
+          "body<<$delimiter" >> $env:GITHUB_OUTPUT
+          $body >> $env:GITHUB_OUTPUT
+          $delimiter >> $env:GITHUB_OUTPUT
 
       - name: Restore
         run: dotnet restore src/BkysFiles/BkysFiles.csproj
@@ -40,21 +88,35 @@ jobs:
           -p:DebugType=None
           -o publish
 
-      - name: Package
+      - name: 打包（文件名带版本号）
         shell: pwsh
         run: |
-          Compress-Archive -Path publish/* -DestinationPath publish/bkysfiles-windows-x64.zip -Force
+          $zip = "publish/bkysfiles-${{ steps.version.outputs.version }}-windows-x64.zip"
+          Compress-Archive -Path publish/* -DestinationPath $zip -Force
+          Write-Output $zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bkysfiles-windows-x64
-          path: publish/bkysfiles-windows-x64.zip
+          name: bkysfiles-${{ steps.version.outputs.version }}-windows-x64
+          path: publish/bkysfiles-${{ steps.version.outputs.version }}-windows-x64.zip
 
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+      - name: 提交版本号并打标签
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/BkysFiles/BkysFiles.csproj
+          git commit -m "chore: 发布 ${{ steps.version.outputs.tag }}"
+          git tag -a "${{ steps.version.outputs.tag }}" -m "${{ steps.version.outputs.tag }}"
+          git push origin "HEAD:${{ github.ref_name }}" --follow-tags
+
+      - name: 发布 Release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.4.0' }}
-          files: publish/bkysfiles-windows-x64.zip
-          generate_release_notes: true
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: bkysfiles ${{ steps.version.outputs.tag }}
+          body: ${{ steps.notes.outputs.body }}
+          files: publish/bkysfiles-${{ steps.version.outputs.version }}-windows-x64.zip

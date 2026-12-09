@@ -27,10 +27,16 @@
             BorderBrush="{DynamicResource SubtleBorderBrush}"
             BorderThickness="1">
       <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
-        <TextBlock x:Name="NotesText"
-                   FontSize="12"
-                   Foreground="{DynamicResource TextSecondaryBrush}"
-                   TextWrapping="Wrap" />
+        <StackPanel Spacing="6">
+          <TextBlock Text="更新内容"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+          <TextBlock x:Name="NotesText"
+                     FontSize="12"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     TextWrapping="Wrap" />
+        </StackPanel>
       </ScrollViewer>
     </Border>
 
