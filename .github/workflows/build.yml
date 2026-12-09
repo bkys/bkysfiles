@@ -18,7 +18,7 @@ jobs:
   windows:
     runs-on: windows-latest
     # 版本号自动提交本身不再触发新的发布，避免循环
-    if: ${{ github.event_name != 'push' || github.ref_type != 'branch' || !startsWith(github.event.head_commit.message, 'chore: 发布') }}
+    if: "github.event_name != 'push' || github.ref_type != 'branch' || !startsWith(github.event.head_commit.message, 'chore: 发布')"
     steps:
       - uses: actions/checkout@v4
         with:
