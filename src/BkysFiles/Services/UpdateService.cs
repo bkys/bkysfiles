@@ -200,15 +200,61 @@ public sealed class UpdateService
         var folder = Path.Combine(Path.GetTempPath(), "bkysfiles_update");
         Directory.CreateDirectory(folder);
 
+        // 只等待当前实例退出（避免其他同名实例导致永远等待），
+        // 复制失败时重试并记录日志，方便定位权限或杀毒软件占用问题。
         var script =
-            "$ErrorActionPreference = 'SilentlyContinue'\n" +
-            "Start-Sleep -Seconds 2\n" +
-            $"$processName = [System.IO.Path]::GetFileNameWithoutExtension('{Escape(currentExe)}')\n" +
-            "while (Get-Process -Name $processName -ErrorAction SilentlyContinue) {\n" +
+            "$ErrorActionPreference = 'Continue'\n" +
+            $"$logDir = '{Escape(folder)}'\n" +
+            "New-Item -ItemType Directory -Path $logDir -Force | Out-Null\n" +
+            "$log = Join-Path $logDir 'update.log'\n" +
+            "function Write-Log($message) {\n" +
+            "    Add-Content -LiteralPath $log -Value (\"[{0}] {1}\" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $message)\n" +
+            "}\n" +
+            $"$pidToWait = {Environment.ProcessId}\n" +
+            "Write-Log ('更新程序启动，等待进程退出 PID=' + $pidToWait)\n" +
+            "for ($i = 0; $i -lt 240; $i++) {\n" +
+            "    if ($null -eq (Get-Process -Id $pidToWait -ErrorAction SilentlyContinue)) { break }\n" +
             "    Start-Sleep -Milliseconds 500\n" +
             "}\n" +
-            $"Copy-Item -LiteralPath '{Escape(newExePath)}' -Destination '{Escape(currentExe)}' -Force\n" +
-            $"Start-Process -FilePath '{Escape(currentExe)}'\n";
+            "Start-Sleep -Milliseconds 800\n" +
+            $"$source = '{Escape(newExePath)}'\n" +
+            $"$target = '{Escape(currentExe)}'\n" +
+            "Write-Log ('源文件=' + $source)\n" +
+            "Write-Log ('目标文件=' + $target)\n" +
+            "Write-Log ('源文件存在=' + (Test-Path -LiteralPath $source))\n" +
+            "try { Write-Log ('原版本=' + (Get-Item -LiteralPath $target).VersionInfo.FileVersion) } catch { }\n" +
+            "try { Write-Log ('新版本=' + (Get-Item -LiteralPath $source).VersionInfo.FileVersion) } catch { }\n" +
+            "$copied = $false\n" +
+            "$lastError = ''\n" +
+            "for ($i = 0; $i -lt 40; $i++) {\n" +
+            "    try {\n" +
+            "        Copy-Item -LiteralPath $source -Destination $target -Force -ErrorAction Stop\n" +
+            "        $copied = $true\n" +
+            "        break\n" +
+            "    } catch {\n" +
+            "        $lastError = $_.Exception.Message\n" +
+            "        Start-Sleep -Milliseconds 750\n" +
+            "    }\n" +
+            "}\n" +
+            "if ($copied) {\n" +
+            "    Write-Log '复制完成，准备重启'\n" +
+            "    for ($i = 0; $i -lt 10; $i++) {\n" +
+            "        try {\n" +
+            "            Start-Process -FilePath $target -WorkingDirectory (Split-Path -LiteralPath $target) -ErrorAction Stop\n" +
+            "            Write-Log '已重新启动'\n" +
+            "            break\n" +
+            "        } catch {\n" +
+            "            Write-Log ('重启失败：' + $_.Exception.Message)\n" +
+            "            Start-Sleep -Milliseconds 700\n" +
+            "        }\n" +
+            "    }\n" +
+            "} else {\n" +
+            "    Write-Log ('复制失败：' + $lastError)\n" +
+            "    try {\n" +
+            "        Add-Type -AssemblyName System.Windows.Forms\n" +
+            "        [System.Windows.Forms.MessageBox]::Show(\"自动更新失败：$lastError`n`n请关闭程序后手动替换，或以管理员身份运行后重试。\", 'bkysfiles 更新', 'OK', 'Error') | Out-Null\n" +
+            "    } catch { }\n" +
+            "}\n";
 
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
         Process.Start(new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand {encoded}")
