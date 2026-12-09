@@ -54,6 +54,53 @@ public partial class PaneView : UserControl
         DragDrop.SetAllowDrop(BookmarkBar, true);
         BookmarkBar.AddHandler(DragDrop.DragOverEvent, OnBookmarkDragOver);
         BookmarkBar.AddHandler(DragDrop.DropEvent, OnBookmarkDrop);
+
+        // 收藏栏横向滚动：滚轮左右滚动，箭头按钮代替滚动条
+        BookmarkScroll.AddHandler(PointerWheelChangedEvent, OnBookmarkWheelChanged,
+            RoutingStrategies.Tunnel | RoutingStrategies.Bubble, handledEventsToo: true);
+        BookmarkScroll.SizeChanged += (_, _) => UpdateBookmarkScrollButtons();
+        BookmarkScroll.ScrollChanged += (_, _) => UpdateBookmarkScrollButtons();
+        BookmarkScroll.LayoutUpdated += (_, _) => UpdateBookmarkScrollButtons();
+    }
+
+    private void OnBookmarkWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        var delta = Math.Abs(e.Delta.Y) > double.Epsilon ? e.Delta.Y : e.Delta.X;
+        if (Math.Abs(delta) < double.Epsilon) return;
+
+        ScrollBookmarks(-delta * 80);
+        e.Handled = true;
+    }
+
+    private void OnBookmarkScrollLeft(object? sender, RoutedEventArgs e) => ScrollBookmarks(-160);
+
+    private void OnBookmarkScrollRight(object? sender, RoutedEventArgs e) => ScrollBookmarks(160);
+
+    private void ScrollBookmarks(double delta)
+    {
+        var max = Math.Max(0, BookmarkScroll.Extent.Width - BookmarkScroll.Viewport.Width);
+        var offset = Math.Clamp(BookmarkScroll.Offset.X + delta, 0, max);
+        BookmarkScroll.Offset = new Vector(offset, 0);
+    }
+
+    private void UpdateBookmarkScrollButtons()
+    {
+        var overflow = BookmarkScroll.Extent.Width > BookmarkScroll.Viewport.Width + 1;
+        BookmarkScrollLeft.IsVisible = overflow;
+        BookmarkScrollRight.IsVisible = overflow;
+        if (!overflow) return;
+
+        var max = Math.Max(0, BookmarkScroll.Extent.Width - BookmarkScroll.Viewport.Width);
+        BookmarkScrollLeft.IsEnabled = BookmarkScroll.Offset.X > 0.5;
+        BookmarkScrollRight.IsEnabled = BookmarkScroll.Offset.X < max - 0.5;
+    }
+
+    private void OnRemoveBookmarkClick(object? sender, RoutedEventArgs e)
+    {
+        if (MainViewModel is not { } viewModel) return;
+        if (sender is not MenuItem { Tag: SidebarItem item }) return;
+
+        viewModel.RemoveFavorite(item);
     }
 
     private void AttachDragSource(Control control)

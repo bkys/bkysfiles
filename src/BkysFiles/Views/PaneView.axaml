@@ -76,61 +76,94 @@
             BorderBrush="{DynamicResource SubtleBorderBrush}"
             BorderThickness="0,0,0,1"
             Padding="6,0">
-      <ScrollViewer HorizontalScrollBarVisibility="Auto"
-                    VerticalScrollBarVisibility="Disabled"
-                    VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="2">
-          <TextBlock Text="&#xE735;"
-                     FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                     FontSize="13"
-                     Margin="4,0,6,0"
-                     Foreground="#F5C518"
-                     VerticalAlignment="Center"
-                     ToolTip.Tip="收藏夹" />
-          <ItemsControl ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Favorites}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <StackPanel Orientation="Horizontal" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="models:SidebarItem">
-                <Button Classes="bookmark"
-                        DragDrop.AllowDrop="True"
-                        Click="OnBookmarkClick"
-                        ToolTip.Tip="{Binding Path}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Panel VerticalAlignment="Center">
-                      <TextBlock Text="{Binding Glyph}"
-                                 FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                 FontSize="12"
-                                 Foreground="{DynamicResource TextTertiaryBrush}"
-                                 VerticalAlignment="Center"
-                                 IsVisible="{Binding !HasIcon}" />
-                      <Image Source="{Binding Icon}"
-                             Width="14"
-                             Height="14"
-                             VerticalAlignment="Center"
-                             IsVisible="{Binding HasIcon}" />
-                    </Panel>
-                    <TextBlock Text="{Binding Name}"
-                               FontSize="11.5"
-                               MaxWidth="120"
-                               TextTrimming="CharacterEllipsis"
-                               VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-          <TextBlock Text="将文件夹拖到此处添加收藏"
-                     Margin="6,0"
-                     FontSize="11"
-                     Foreground="{DynamicResource TextTertiaryBrush}"
-                     VerticalAlignment="Center"
-                     IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HasNoFavorites}" />
-        </StackPanel>
-      </ScrollViewer>
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" VerticalAlignment="Center">
+        <TextBlock Grid.Column="0"
+                   Text="&#xE735;"
+                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                   FontSize="13"
+                   Margin="4,0,6,0"
+                   Foreground="#F5C518"
+                   VerticalAlignment="Center"
+                   ToolTip.Tip="收藏夹" />
+
+        <ScrollViewer Grid.Column="1"
+                      x:Name="BookmarkScroll"
+                      HorizontalScrollBarVisibility="Hidden"
+                      VerticalScrollBarVisibility="Disabled"
+                      VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="2">
+            <ItemsControl ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Favorites}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="models:SidebarItem">
+                  <Button Classes="bookmark"
+                          DragDrop.AllowDrop="True"
+                          Click="OnBookmarkClick"
+                          ToolTip.Tip="{Binding Path}">
+                    <Button.ContextFlyout>
+                      <MenuFlyout>
+                        <MenuItem Header="从收藏夹移除" Tag="{Binding}" Click="OnRemoveBookmarkClick" />
+                      </MenuFlyout>
+                    </Button.ContextFlyout>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Panel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Glyph}"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextTertiaryBrush}"
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding !HasIcon}" />
+                        <Image Source="{Binding Icon}"
+                               Width="14"
+                               Height="14"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding HasIcon}" />
+                      </Panel>
+                      <TextBlock Text="{Binding Name}"
+                                 FontSize="11.5"
+                                 MaxWidth="120"
+                                 TextTrimming="CharacterEllipsis"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="将文件夹拖到此处添加收藏"
+                       Margin="6,0"
+                       FontSize="11"
+                       Foreground="{DynamicResource TextTertiaryBrush}"
+                       VerticalAlignment="Center"
+                       IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).HasNoFavorites}" />
+          </StackPanel>
+        </ScrollViewer>
+
+        <Button Grid.Column="2"
+                x:Name="BookmarkScrollLeft"
+                Classes="icon"
+                Width="20"
+                Height="22"
+                Margin="2,0,0,0"
+                Content="&#xE76B;"
+                FontSize="8"
+                AutomationProperties.Name="向左滚动"
+                Click="OnBookmarkScrollLeft"
+                ToolTip.Tip="向左滚动" />
+        <Button Grid.Column="3"
+                x:Name="BookmarkScrollRight"
+                Classes="icon"
+                Width="20"
+                Height="22"
+                Content="&#xE76C;"
+                FontSize="8"
+                AutomationProperties.Name="向右滚动"
+                Click="OnBookmarkScrollRight"
+                ToolTip.Tip="向右滚动" />
+      </Grid>
     </Border>
 
     <!-- 导航与路径栏 -->
