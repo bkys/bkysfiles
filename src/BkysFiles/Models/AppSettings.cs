@@ -66,4 +66,13 @@ public sealed class AppSettings
 
     /// <summary>用户选择“7 天后再提醒”后的下一次提醒时间。</summary>
     public DateTime? UpdateRemindAfter { get; set; }
+
+    /// <summary>侧边栏分区顺序，逗号分隔：QuickAccess,Favorites,Network,Drives。</summary>
+    public string SidebarSectionOrder { get; set; } = string.Empty;
+
+    /// <summary>隐藏的侧边栏分区，逗号分隔。</summary>
+    public string HiddenSidebarSections { get; set; } = string.Empty;
+
+    /// <summary>收起的侧边栏分区，逗号分隔。</summary>
+    public string CollapsedSidebarSections { get; set; } = string.Empty;
 }

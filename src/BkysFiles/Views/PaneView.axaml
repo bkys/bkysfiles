@@ -80,6 +80,13 @@
                     VerticalScrollBarVisibility="Disabled"
                     VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="2">
+          <TextBlock Text="&#xE735;"
+                     FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                     FontSize="12"
+                     Margin="4,0,6,0"
+                     Foreground="{DynamicResource AccentBrush}"
+                     VerticalAlignment="Center"
+                     ToolTip.Tip="收藏夹" />
           <ItemsControl ItemsSource="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Favorites}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>

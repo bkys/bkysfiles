@@ -274,6 +274,20 @@
     <Setter Property="Margin" Value="8,12,8,3" />
   </Style>
 
+  <!-- 侧边栏分区标题（可拖动排序） -->
+  <Style Selector="Border.sectionHeader">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="5" />
+    <Setter Property="Cursor" Value="SizeAll" />
+  </Style>
+  <Style Selector="Border.sectionHeader:pointerover">
+    <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+  </Style>
+  <Style Selector="Button.sectionChevron">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource TextTertiaryBrush}" />
+  </Style>
+
   <Style Selector="Button.icon">
     <Setter Property="Theme" Value="{StaticResource IconButtonTheme}" />
   </Style>

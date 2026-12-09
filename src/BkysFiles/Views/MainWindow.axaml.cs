@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using BkysFiles.Models;
 using BkysFiles.Services;
 using BkysFiles.ViewModels;
@@ -10,7 +11,15 @@ namespace BkysFiles.Views;
 
 public partial class MainWindow : Window
 {
+    private static readonly string[] SidebarSectionKeys = { "QuickAccess", "Favorites", "Network", "Drives" };
+
     private MainWindowViewModel? _viewModel;
+
+    // 侧边栏分区拖动排序状态
+    private StackPanel? _sidebarDragSection;
+    private Point _sidebarDragStart;
+    private bool _sidebarDragging;
+    private bool _sidebarReordering;
 
     public MainWindow()
     {
@@ -98,6 +107,8 @@ public partial class MainWindow : Window
                 // 屏幕信息不可用时保持居中
             }
         }
+
+        ApplySidebarLayout();
     }
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -258,6 +269,246 @@ public partial class MainWindow : Window
             _viewModel.SetStatus("只能把文件夹拖入收藏夹");
         }
     }
+
+    /// <summary>应用已保存的侧边栏分区顺序、显示与收起状态。</summary>
+    private void ApplySidebarLayout()
+    {
+        if (_viewModel is null) return;
+
+        var settings = _viewModel.Settings;
+        var order = settings.SidebarSectionOrder
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(key => SidebarSectionKeys.Contains(key))
+            .Distinct()
+            .ToList();
+        foreach (var key in SidebarSectionKeys)
+        {
+            if (!order.Contains(key)) order.Add(key);
+        }
+
+        foreach (var key in order)
+        {
+            if (GetSidebarSection(key) is not { } section) continue;
+
+            SidebarSections.Children.Remove(section);
+            SidebarSections.Children.Add(section);
+        }
+
+        var hidden = SplitSidebarKeys(settings.HiddenSidebarSections);
+        var collapsed = SplitSidebarKeys(settings.CollapsedSidebarSections);
+
+        foreach (var key in SidebarSectionKeys)
+        {
+            if (GetSidebarSection(key) is not { } section) continue;
+
+            section.IsVisible = !hidden.Contains(key);
+            SetSidebarCollapsed(key, collapsed.Contains(key));
+        }
+
+        SyncSidebarVisibilityMenu();
+    }
+
+    private void SetSidebarCollapsed(string key, bool collapsed)
+    {
+        if (GetSidebarBody(key) is { } body) body.IsVisible = !collapsed;
+
+        var header = GetSidebarSection(key)?.Children.OfType<Border>().FirstOrDefault();
+        if (header is null) return;
+
+        foreach (var button in header.GetVisualDescendants().OfType<Button>())
+        {
+            if (!button.Classes.Contains("sectionChevron")) continue;
+
+            if (button.Content is TextBlock glyph) glyph.Text = collapsed ? "\uE76C" : "\uE70D";
+            break;
+        }
+    }
+
+    private void SaveSidebarLayout()
+    {
+        if (_viewModel is null) return;
+
+        var settings = _viewModel.Settings;
+        var order = SidebarSections.Children.OfType<StackPanel>()
+            .Select(panel => panel.Tag as string)
+            .Where(key => !string.IsNullOrEmpty(key))
+            .ToList();
+        var hidden = SidebarSectionKeys
+            .Where(key => GetSidebarSection(key)?.IsVisible == false)
+            .ToList();
+        var collapsed = SidebarSectionKeys
+            .Where(key => GetSidebarBody(key)?.IsVisible == false)
+            .ToList();
+
+        settings.SidebarSectionOrder = string.Join(',', order);
+        settings.HiddenSidebarSections = string.Join(',', hidden);
+        settings.CollapsedSidebarSections = string.Join(',', collapsed);
+        SettingsService.Save(settings);
+    }
+
+    private void SyncSidebarVisibilityMenu()
+    {
+        MenuQuickAccess.IsChecked = SectionQuickAccess.IsVisible;
+        MenuFavorites.IsChecked = SectionFavorites.IsVisible;
+        MenuNetwork.IsChecked = SectionNetwork.IsVisible;
+        MenuDrives.IsChecked = SectionDrives.IsVisible;
+    }
+
+    private void OnSidebarHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border header || header.Parent is not StackPanel section) return;
+        if (!e.GetCurrentPoint(SidebarSections).Properties.IsLeftButtonPressed) return;
+
+        _sidebarDragSection = section;
+        _sidebarDragStart = e.GetPosition(SidebarSections);
+        _sidebarDragging = false;
+        e.Pointer.Capture(header);
+    }
+
+    private void OnSidebarHeaderPointerMoved(object? sender, PointerEventArgs e)
+    {
+        var section = _sidebarDragSection;
+        if (section is null) return;
+
+        var position = e.GetPosition(SidebarSections);
+        if (!_sidebarDragging)
+        {
+            // 超过阈值才视为拖动，避免影响点击
+            if (Math.Abs(position.Y - _sidebarDragStart.Y) < 5) return;
+            _sidebarDragging = true;
+        }
+
+        StackPanel? target = null;
+        var targetTop = 0.0;
+        var targetHeight = 0.0;
+
+        foreach (var child in SidebarSections.Children.OfType<StackPanel>())
+        {
+            if (!child.IsVisible || ReferenceEquals(child, section)) continue;
+
+            if (child.TranslatePoint(new Point(0, 0), SidebarSections) is not { } origin) continue;
+
+            if (position.Y >= origin.Y && position.Y <= origin.Y + child.Bounds.Height)
+            {
+                target = child;
+                targetTop = origin.Y;
+                targetHeight = child.Bounds.Height;
+                break;
+            }
+        }
+
+        if (target is null) return;
+
+        // 移动分区期间会触发 PointerCaptureLost，需要避免状态被提前清空
+        _sidebarReordering = true;
+        try
+        {
+            SidebarSections.Children.Remove(section);
+            var index = SidebarSections.Children.IndexOf(target);
+            if (index < 0) return;
+            if (position.Y > targetTop + targetHeight / 2) index++;
+            SidebarSections.Children.Insert(Math.Clamp(index, 0, SidebarSections.Children.Count), section);
+        }
+        finally
+        {
+            _sidebarReordering = false;
+        }
+    }
+
+    private void OnSidebarHeaderPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_sidebarDragSection is null) return;
+
+        var changed = _sidebarDragging;
+        _sidebarDragSection = null;
+        _sidebarDragging = false;
+        e.Pointer.Capture(null);
+
+        if (changed) SaveSidebarLayout();
+    }
+
+    private void OnSidebarHeaderPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        // 重排导致的捕获丢失不结束拖动
+        if (_sidebarReordering) return;
+        if (_sidebarDragSection is null) return;
+
+        var changed = _sidebarDragging;
+        _sidebarDragSection = null;
+        _sidebarDragging = false;
+
+        if (changed) SaveSidebarLayout();
+    }
+
+    private void OnToggleSidebarSectionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control control) return;
+
+        var section = FindSidebarSection(control);
+        if (section?.Tag is not string key) return;
+
+        var body = GetSidebarBody(key);
+        if (body is null) return;
+
+        SetSidebarCollapsed(key, body.IsVisible);
+        SaveSidebarLayout();
+        e.Handled = true;
+    }
+
+    private void OnToggleSidebarVisibilityClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string key }) return;
+        if (GetSidebarSection(key) is not { } section) return;
+
+        section.IsVisible = !section.IsVisible;
+        SyncSidebarVisibilityMenu();
+        SaveSidebarLayout();
+    }
+
+    private void OnResetSidebarLayoutClick(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is null) return;
+
+        var settings = _viewModel.Settings;
+        settings.SidebarSectionOrder = string.Empty;
+        settings.HiddenSidebarSections = string.Empty;
+        settings.CollapsedSidebarSections = string.Empty;
+        SettingsService.Save(settings);
+        ApplySidebarLayout();
+    }
+
+    private StackPanel? GetSidebarSection(string key) => key switch
+    {
+        "QuickAccess" => SectionQuickAccess,
+        "Favorites" => SectionFavorites,
+        "Network" => SectionNetwork,
+        "Drives" => SectionDrives,
+        _ => null
+    };
+
+    private StackPanel? GetSidebarBody(string key) => key switch
+    {
+        "QuickAccess" => BodyQuickAccess,
+        "Favorites" => BodyFavorites,
+        "Network" => BodyNetwork,
+        "Drives" => BodyDrives,
+        _ => null
+    };
+
+    private static StackPanel? FindSidebarSection(Control control)
+    {
+        Control? current = control;
+        while (current is not null)
+        {
+            if (current is StackPanel { Tag: string tag } panel && SidebarSectionKeys.Contains(tag)) return panel;
+            current = current.Parent as Control;
+        }
+        return null;
+    }
+
+    private static HashSet<string> SplitSidebarKeys(string value) => value
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .ToHashSet();
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
