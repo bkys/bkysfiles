@@ -1,0 +1,55 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BkysFiles.Views.ConflictWindow"
+        Title="存在同名项目"
+        Width="460"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}">
+  <Grid Margin="22,20,22,18" RowDefinitions="Auto,Auto">
+    <StackPanel Spacing="8">
+      <TextBlock x:Name="TitleText"
+                 Text="目标位置已存在同名项目"
+                 FontSize="15"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource TextPrimaryBrush}" />
+      <TextBlock x:Name="MessageText"
+                 FontSize="12.5"
+                 Foreground="{DynamicResource TextSecondaryBrush}"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <StackPanel Grid.Row="1"
+                Margin="0,20,0,0"
+                Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8">
+      <Button Content="取消"
+              Width="82"
+              Height="32"
+              Padding="0,0,0,2"
+              HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center"
+              Click="OnCancelClick" />
+      <Button x:Name="KeepBothButton"
+              Content="粘贴为副本"
+              Width="104"
+              Height="32"
+              Padding="0,0,0,2"
+              HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center"
+              Click="OnKeepBothClick" />
+      <Button x:Name="OverwriteButton"
+              Content="覆盖"
+              Width="92"
+              Height="32"
+              Padding="0,0,0,2"
+              HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center"
+              Classes="accent"
+              Click="OnOverwriteClick" />
+    </StackPanel>
+  </Grid>
+</Window>

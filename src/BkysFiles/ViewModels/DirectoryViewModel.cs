@@ -675,7 +675,7 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
         if (SelectedItems.Count == 0) return;
         var paths = SelectedItems.Select(item => item.FullPath).ToList();
         FileClipboard.Set(paths, cut: false);
-        _reportStatus($"已复制 {paths.Count} 个项目到剪贴板");
+        _reportStatus("已复制");
     }
 
     public void CutSelection()
@@ -683,23 +683,50 @@ public sealed partial class DirectoryViewModel : ObservableObject, IDisposable
         if (SelectedItems.Count == 0) return;
         var paths = SelectedItems.Select(item => item.FullPath).ToList();
         FileClipboard.Set(paths, cut: true);
-        _reportStatus($"已剪切 {paths.Count} 个项目到剪贴板");
+        _reportStatus("已剪切");
     }
 
     public async Task PasteAsync()
     {
         if (!FileClipboard.HasFiles) return;
 
-        _reportStatus("正在粘贴…");
+        var paths = FileClipboard.Paths.ToList();
+        var cut = FileClipboard.IsCut;
 
         try
         {
-            var message = await FileOperations.PasteAsync(
-                FileClipboard.Paths, FileClipboard.IsCut, CurrentPath, _reportStatus);
+            // 检查目标文件夹中是否存在同名项目，让用户决定覆盖还是保留副本
+            var conflicts = paths
+                .Where(path => File.Exists(Path.Combine(CurrentPath, Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar))))
+                               || Directory.Exists(Path.Combine(CurrentPath, Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar)))))
+                .ToList();
 
-            if (FileClipboard.IsCut) FileClipboard.Clear();
+            var resolution = PasteConflictResolution.Rename;
+            if (conflicts.Count > 0)
+            {
+                var names = string.Join(Environment.NewLine,
+                    conflicts.Take(6).Select(path => Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar))));
+                var more = conflicts.Count > 6 ? $"{Environment.NewLine}…等 {conflicts.Count} 个项目" : string.Empty;
+                var message = $"目标文件夹中已存在 {conflicts.Count} 个同名项目：{Environment.NewLine}{names}{more}{Environment.NewLine}{Environment.NewLine}请选择处理方式。";
 
-            _reportStatus(message);
+                resolution = await DialogService.ResolvePasteConflictAsync(message);
+                if (resolution == PasteConflictResolution.Cancel)
+                {
+                    _reportStatus("已取消粘贴");
+                    return;
+                }
+            }
+
+            _reportStatus("正在粘贴…");
+
+            await FileOperations.PasteAsync(
+                paths, cut, CurrentPath, _reportStatus, cancellationToken: default, conflict: resolution);
+
+            if (cut) FileClipboard.Clear();
+
+            _reportStatus(conflicts.Count > 0 && resolution == PasteConflictResolution.Rename
+                ? "已粘贴为副本"
+                : "已粘贴");
             await RefreshAsync();
         }
         catch (Exception ex)

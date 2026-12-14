@@ -10,9 +10,12 @@ public static class FileOperations
         bool cut,
         string targetDirectory,
         Action<string>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        PasteConflictResolution conflict = PasteConflictResolution.Rename)
     {
         var copied = 0;
+
+        if (conflict == PasteConflictResolution.Cancel) return "已取消粘贴";
 
         await Task.Run(() =>
         {
@@ -24,7 +27,10 @@ public static class FileOperations
 
                 var isDirectory = Directory.Exists(source);
                 var name = Path.GetFileName(source.TrimEnd(Path.DirectorySeparatorChar));
-                var destination = GetUniquePath(Path.Combine(targetDirectory, name), isDirectory);
+                var original = Path.Combine(targetDirectory, name);
+                var destination = conflict == PasteConflictResolution.Overwrite
+                    ? original
+                    : GetUniquePath(original, isDirectory);
 
                 if (string.Equals(
                         Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar),
@@ -34,14 +40,44 @@ public static class FileOperations
                     continue;
                 }
 
+                if (conflict == PasteConflictResolution.Overwrite)
+                {
+                    // 覆盖时先排除类型冲突（文件与文件夹同名）
+                    if (isDirectory && File.Exists(destination)) File.Delete(destination);
+                    else if (!isDirectory && Directory.Exists(destination)) Directory.Delete(destination, true);
+                }
+
                 if (cut)
                 {
-                    MoveItem(source, destination, isDirectory, cancellationToken);
+                    if (conflict == PasteConflictResolution.Overwrite)
+                    {
+                        if (isDirectory)
+                        {
+                            CopyDirectory(source, destination, cancellationToken, overwrite: true);
+                            Directory.Delete(source, true);
+                        }
+                        else
+                        {
+                            File.Copy(source, destination, true);
+                            File.Delete(source);
+                        }
+                    }
+                    else
+                    {
+                        MoveItem(source, destination, isDirectory, cancellationToken);
+                    }
                 }
                 else
                 {
-                    if (isDirectory) CopyDirectory(source, destination, cancellationToken);
-                    else File.Copy(source, destination, false);
+                    if (isDirectory)
+                    {
+                        CopyDirectory(source, destination, cancellationToken,
+                            overwrite: conflict == PasteConflictResolution.Overwrite);
+                    }
+                    else
+                    {
+                        File.Copy(source, destination, conflict == PasteConflictResolution.Overwrite);
+                    }
                 }
 
                 copied++;
@@ -91,20 +127,21 @@ public static class FileOperations
         }
     }
 
-    private static void CopyDirectory(string source, string destination, CancellationToken cancellationToken)
+    private static void CopyDirectory(
+        string source, string destination, CancellationToken cancellationToken, bool overwrite = false)
     {
         Directory.CreateDirectory(destination);
 
         foreach (var file in Directory.EnumerateFiles(source))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), false);
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite);
         }
 
         foreach (var directory in Directory.EnumerateDirectories(source))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)), cancellationToken);
+            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)), cancellationToken, overwrite);
         }
     }
 
@@ -169,4 +206,17 @@ public static class FileOperations
             if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
         }
     }
+}
+
+/// <summary>粘贴遇到同名项目时的处理方式。</summary>
+public enum PasteConflictResolution
+{
+    /// <summary>保留两者，粘贴为副本。</summary>
+    Rename,
+
+    /// <summary>覆盖目标中的同名项目。</summary>
+    Overwrite,
+
+    /// <summary>取消本次粘贴。</summary>
+    Cancel
 }

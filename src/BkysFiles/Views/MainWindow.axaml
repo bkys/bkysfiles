@@ -357,7 +357,7 @@
               </StackPanel>
             </Button>
             <TextBlock Margin="8,2,8,0"
-                       Text="Avalonia 11 · .NET 10"
+                       Text="{Binding FooterVersionText}"
                        FontSize="10"
                        Foreground="{DynamicResource TextTertiaryBrush}" />
           </StackPanel>

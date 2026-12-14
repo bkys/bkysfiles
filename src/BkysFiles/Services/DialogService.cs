@@ -28,4 +28,13 @@ public static class DialogService
             ? Task.FromResult<string?>(null)
             : UpdateWindow.ShowAsync(owner, currentVersion, latestVersion, notes);
     }
+
+    /// <summary>粘贴遇到同名项目时，让用户选择覆盖、粘贴为副本或取消。</summary>
+    public static Task<PasteConflictResolution> ResolvePasteConflictAsync(string message)
+    {
+        var owner = AppServices.MainWindow;
+        return owner is null
+            ? Task.FromResult(PasteConflictResolution.Cancel)
+            : ConflictWindow.ShowAsync(owner, message);
+    }
 }
