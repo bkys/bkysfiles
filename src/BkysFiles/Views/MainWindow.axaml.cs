@@ -39,7 +39,8 @@ public partial class MainWindow : Window
         }
 
         DataContextChanged += (_, _) => AttachViewModel();
-        KeyDown += OnWindowKeyDown;
+        // 在隧道阶段处理快捷键，避免 DataGrid/输入框先吞掉 Ctrl+C、Ctrl+V 等按键
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         DragDrop.SetAllowDrop(FavoritesList, true);
         DragDrop.SetAllowDrop(QuickAccessList, true);
