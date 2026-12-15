@@ -132,8 +132,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string CurrentVersionText => $"v{UpdateService.CurrentVersionText}";
 
-    /// <summary>侧边栏左下角的环境与版本信息。</summary>
-    public string FooterVersionText => $"Avalonia 11 · .NET 10 · v{UpdateService.CurrentVersionText}";
+    /// <summary>侧边栏左下角显示软件名称与版本。</summary>
+    public string FooterVersionText => $"bkysfiles 版本：v{UpdateService.CurrentVersionText}";
 
     /// <summary>启动时自动检查更新。</summary>
     public bool AutoCheckUpdate
