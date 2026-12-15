@@ -28,7 +28,12 @@ public sealed class UpdateService
 {
     private const string OwnerRepo = "bkys/bkysfiles";
 
+    /// <summary>GitHub 加速代理，在原始链接前拼接即可加速下载。</summary>
+    private const string AccelPrefix = "https://gh-proxy.com/";
+
     private static readonly HttpClient Client = CreateClient();
+
+    private static readonly HttpClient DownloadClient = CreateDownloadClient();
 
     public static Version CurrentVersion =>
         typeof(UpdateService).Assembly.GetName().Version ?? new Version(0, 5, 0);
@@ -47,6 +52,13 @@ public sealed class UpdateService
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("bkysfiles-updater");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        return client;
+    }
+
+    private static HttpClient CreateDownloadClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("bkysfiles-updater");
         return client;
     }
 
@@ -135,6 +147,33 @@ public sealed class UpdateService
         }
     }
 
+    private static async Task DownloadToFileAsync(
+        string url,
+        string path,
+        long knownSize,
+        IProgress<double>? progress,
+        CancellationToken cancellationToken)
+    {
+        using var response = await DownloadClient.GetAsync(
+            url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        var total = response.Content.Headers.ContentLength ?? knownSize;
+
+        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var target = File.Create(path);
+
+        var buffer = new byte[81920];
+        long received = 0;
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            received += read;
+            if (total > 0) progress?.Report(Math.Min(100, received * 100.0 / total));
+        }
+    }
+
     /// <summary>下载更新包并返回可执行文件路径（zip 会自动解压）。</summary>
     public static async Task<string> DownloadAsync(
         ReleaseInfo release,
@@ -154,26 +193,37 @@ public sealed class UpdateService
             : release.AssetName;
         var assetPath = Path.Combine(folder, assetName);
 
-        using (var response = await Client.GetAsync(
-                   release.AssetUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+        // 优先使用加速代理，失败后回退到 GitHub 原始地址
+        var acceleratedUrl = AccelPrefix + release.AssetUrl;
+        Exception? lastError = null;
+
+        foreach (var url in new[] { acceleratedUrl, release.AssetUrl })
         {
-            response.EnsureSuccessStatusCode();
-
-            var total = response.Content.Headers.ContentLength ?? release.AssetSize;
-
-            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var target = File.Create(assetPath);
-
-            var buffer = new byte[81920];
-            long received = 0;
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken)) > 0)
+            try
             {
-                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                received += read;
-                if (total > 0) progress?.Report(Math.Min(100, received * 100.0 / total));
+                await DownloadToFileAsync(url, assetPath, release.AssetSize, progress, cancellationToken);
+                lastError = null;
+                break;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                try
+                {
+                    if (File.Exists(assetPath)) File.Delete(assetPath);
+                }
+                catch
+                {
+                    // 删除残留文件失败时忽略
+                }
             }
         }
+
+        if (lastError is not null) throw lastError;
 
         progress?.Report(100);
 
